@@ -342,7 +342,47 @@
     return c;
   }
 
-  function cutGreen(img, sx, sy, sw, sh, targetH, mirror) {
+  function stripLargestIsland(d, w, h) {
+    var total = w * h;
+    var visited = [];
+    var stack = [];
+    var bestStart = -1;
+    var bestCount = 0;
+    var idx, sp, count, cur, cx, cy, n;
+    for (idx = 0; idx < total; idx++) { visited[idx] = 0; }
+    for (idx = 0; idx < total; idx++) {
+      if (visited[idx] || d[idx * 4 + 3] <= 24) continue;
+      sp = 0; count = 0;
+      stack[sp++] = idx; visited[idx] = 1;
+      while (sp > 0) {
+        cur = stack[--sp]; count++;
+        cx = cur % w; cy = (cur - cx) / w;
+        if (cx > 0) { n = cur - 1; if (!visited[n] && d[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; } }
+        if (cx + 1 < w) { n = cur + 1; if (!visited[n] && d[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; } }
+        if (cy > 0) { n = cur - w; if (!visited[n] && d[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; } }
+        if (cy + 1 < h) { n = cur + w; if (!visited[n] && d[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; } }
+      }
+      if (count > bestCount) { bestCount = count; bestStart = idx; }
+    }
+    if (bestStart >= 0) {
+      var keep = [];
+      for (idx = 0; idx < total; idx++) { keep[idx] = 0; }
+      sp = 0; stack[sp++] = bestStart; keep[bestStart] = 1;
+      while (sp > 0) {
+        cur = stack[--sp];
+        cx = cur % w; cy = (cur - cx) / w;
+        if (cx > 0) { n = cur - 1; if (!keep[n] && d[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; } }
+        if (cx + 1 < w) { n = cur + 1; if (!keep[n] && d[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; } }
+        if (cy > 0) { n = cur - w; if (!keep[n] && d[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; } }
+        if (cy + 1 < h) { n = cur + w; if (!keep[n] && d[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; } }
+      }
+      for (idx = 0; idx < total; idx++) {
+        if (!keep[idx]) { d[idx * 4 + 3] = 0; }
+      }
+    }
+  }
+
+  function cutGreen(img, sx, sy, sw, sh, targetH, mirror, keepLargest) {
     var scale = targetH / sh;
     var rw = Math.max(16, Math.round(sw * scale));
     var rh = Math.max(16, Math.round(sh * scale));
@@ -367,6 +407,9 @@
           d[i + 1] = mx + 4;
         }
       }
+      if (keepLargest) {
+        stripLargestIsland(d, rw, rh);
+      }
       xctx.putImageData(id, 0, 0);
     } catch (e) {}
     return c;
@@ -375,16 +418,16 @@
   function sliceChar(img) {
     var cw = img.width / 4, ch = img.height / 2;
     return {
-      front: cutGreen(img, 0, 0, cw, ch, 128, false),
-      diagR: cutGreen(img, cw, 0, cw, ch, 128, false),
-      sideR: cutGreen(img, cw * 2, 0, cw, ch, 128, false),
-      back:  cutGreen(img, cw * 3, 0, cw, ch, 128, false),
-      diagL: cutGreen(img, cw, 0, cw, ch, 128, true),
-      sideL: cutGreen(img, cw * 2, 0, cw, ch, 128, true),
-      crouch: cutGreen(img, 0, ch, cw, ch, 98, false),
-      prone: cutGreen(img, cw, ch, cw, ch, 64, false),
-      hit:   cutGreen(img, cw * 2, ch, cw, ch, 120, false),
-      dead:  cutGreen(img, cw * 3, ch, cw, ch, 48, false)
+      front: cutGreen(img, 0, 0, cw, ch, 128, false, true),
+      diagR: cutGreen(img, cw, 0, cw, ch, 128, false, true),
+      sideR: cutGreen(img, cw * 2, 0, cw, ch, 128, false, true),
+      back:  cutGreen(img, cw * 3, 0, cw, ch, 128, false, true),
+      diagL: cutGreen(img, cw, 0, cw, ch, 128, true, true),
+      sideL: cutGreen(img, cw * 2, 0, cw, ch, 128, true, true),
+      crouch: cutGreen(img, 0, ch, cw, ch, 98, false, true),
+      prone: cutGreen(img, cw, ch, cw, ch, 64, false, true),
+      hit:   cutGreen(img, cw * 2, ch, cw, ch, 120, false, true),
+      dead:  cutGreen(img, cw * 3, ch, cw, ch, 48, false, false)
     };
   }
 
@@ -396,12 +439,13 @@
   }
 
   var wepPoses = {};
+  var wepUserHip = {};
   var fxImgs = { muzzle: null, casing: null, mag: null };
   var wepAnchors = {
-    ak:      { hx: 0.514, ax: 0.514, ay: 0.297, mx: 0.514, my: 0.254, hs: 1.05, as: 1.48, hb: 0.72 },
-    glock:   { hx: 0.500, ax: 0.500, ay: 0.235, mx: 0.500, my: 0.225, hs: 0.92, as: 1.18, hb: 0.68 },
-    sniper:  { hx: 0.503, ax: 0.501, ay: 0.313, mx: 0.503, my: 0.225, hs: 1.00, as: 2.55, hb: 0.70 },
-    shotgun: { hx: 0.498, ax: 0.498, ay: 0.405, mx: 0.498, my: 0.254, hs: 0.98, as: 1.42, hb: 0.72 }
+    ak:      { hx: 0.514, ax: 0.514, ay: 0.297, mx: 0.514, my: 0.254, hs: 1.05, as: 1.48, hb: 0.72, hr: 0.891, hmx: 0.503, hmy: 0.422 },
+    glock:   { hx: 0.500, ax: 0.500, ay: 0.235, mx: 0.500, my: 0.225, hs: 0.92, as: 1.18, hb: 0.68, hr: 0.999, hmx: 0.562, hmy: 0.405 },
+    sniper:  { hx: 0.503, ax: 0.501, ay: 0.313, mx: 0.503, my: 0.225, hs: 1.00, as: 2.55, hb: 0.70, hr: 0.999, hmx: 0.502, hmy: 0.415 },
+    shotgun: { hx: 0.498, ax: 0.498, ay: 0.405, mx: 0.498, my: 0.254, hs: 0.98, as: 1.42, hb: 0.72, hr: 0.500, hmx: 0.498, hmy: 0.254 }
   };
 
   function sliceWepSheet(img, id) {
@@ -421,15 +465,180 @@
     wepPoses[id].bolt = mk(2, 1, false);
   }
 
-  function applyForwardWep(url, id, replaceAds) {
+  function cutGreenNoTrim(img, sx, sy, sw, sh, targetH, mirror) {
+    var scale = targetH / Math.max(1, sh);
+    var rw = Math.max(16, Math.round(sw * scale));
+    var rh = Math.max(16, Math.round(sh * scale));
+    var c = makeCanvas(rw, rh);
+    var ctx2 = c.getContext('2d');
+    ctx2.save();
+    if (mirror) { ctx2.translate(rw, 0); ctx2.scale(-1, 1); }
+    ctx2.drawImage(img, sx, sy, sw, sh, 0, 0, rw, rh);
+    ctx2.restore();
+    try {
+      var id = ctx2.getImageData(0, 0, rw, rh);
+      var d = id.data;
+      var i, r, g, b, mx, ex;
+      for (i = 0; i < d.length; i += 4) {
+        r = d[i]; g = d[i + 1]; b = d[i + 2];
+        mx = r > b ? r : b;
+        ex = g - mx;
+        if (g > 92 && ex > 38) { d[i + 3] = 0; }
+        else if (g > 72 && ex > 18) { d[i + 3] = Math.max(0, Math.min(255, Math.round(255 * (1 - (ex - 18) / 22)))); d[i + 1] = Math.min(g, mx + 6); }
+      }
+      ctx2.putImageData(id, 0, 0);
+    } catch (e) {}
+    return c;
+  }
+
+  function getBottomEdgeES5(c) {
+    if (c._botEdge !== undefined) return c._botEdge;
+    var w = c.width, h = c.height;
+    var info = null;
+    try {
+      var c2 = c.getContext('2d');
+      if (c2 && w >= 12 && h >= 12) {
+        var d = c2.getImageData(0, 0, w, h).data;
+        var minSpanX = Math.max(10, Math.floor(w * 0.08));
+        var maxScanY = Math.min(18, Math.floor(h * 0.1));
+        var x, y, lo, hi;
+        for (y = h - 1; y >= h - maxScanY; y--) {
+          lo = w; hi = -1;
+          for (x = 0; x < w; x++) {
+            if (d[(y * w + x) * 4 + 3] > 175) {
+              if (x < lo) lo = x;
+              if (x > hi) hi = x;
+            }
+          }
+          if (hi - lo >= minSpanX) { info = { row: y, minX: lo, maxX: hi + 1 }; break; }
+        }
+      }
+    } catch (e) {}
+    c._botEdge = info;
+    return info;
+  }
+
+  function drawWeaponOpaqueES5(tctx, vm, ox, oy, dw, dh, vh) {
+    tctx.globalAlpha = 1;
+    var bottom = getBottomEdgeES5(vm);
+    if (bottom) {
+      var sx = dw / Math.max(1, vm.width);
+      var sy = dh / Math.max(1, vm.height);
+      var sealH = Math.min(44, Math.max(24, Math.round(vh * 0.06)));
+      var bw = bottom.maxX - bottom.minX;
+      var by = Math.max(0, bottom.row - 1);
+      tctx.drawImage(vm, bottom.minX, by, bw, 2, ox + bottom.minX * sx, oy + by * sy, bw * sx, sealH + (vm.height - by) * sy);
+    }
+    tctx.drawImage(vm, ox, oy, dw, dh);
+  }
+
+  function applyReload2x2(url, id) {
     loadImg(url, function(img) {
-      var sp = cutGreen(img, 0, 0, img.width, img.height, 220, false);
+      var cw = img.width * 0.5, ch = img.height * 0.5;
+      var px0 = Math.max(3, Math.round(cw * 0.012));
+      var py0 = Math.max(3, Math.round(ch * 0.014));
       if (!wepPoses[id]) { wepPoses[id] = {}; }
-      wepPoses[id].hip = sp;
-      if (replaceAds) { wepPoses[id].ads = sp; }
-      vmCanvas[id] = sp;
+      wepPoses[id].magOut = cutGreenNoTrim(img, px0, py0, cw - px0 * 2, ch - py0 * 2, 180, false);
+      wepPoses[id].magIn = cutGreenNoTrim(img, cw + px0, py0, cw - px0 * 2, ch - py0 * 2, 180, false);
+      wepPoses[id].bolt = cutGreenNoTrim(img, px0, ch + py0, cw - px0 * 2, ch - py0 * 2, 180, false);
+      wepPoses[id].sprint = cutGreenNoTrim(img, cw + px0, ch + py0, cw - px0 * 2, ch - py0 * 2, 180, id === 'shotgun');
     });
   }
+
+  function applySmooth8Reload(url, id) {
+    loadImg(url, function(img) {
+      var cw = img.width * 0.25, ch = img.height * 0.5;
+      var px0 = Math.max(2, Math.round(cw * 0.014));
+      var py0 = Math.max(2, Math.round(ch * 0.016));
+      var frames = [], r, c, idx;
+      for (r = 0; r < 2; r++) {
+        for (c = 0; c < 4; c++) {
+          idx = r * 4 + c;
+          if (id === 'sniper' && idx === 6 && wepPoses.sniper && wepPoses.sniper.bolt) {
+            frames.push(wepPoses.sniper.bolt);
+          } else {
+            frames.push(cutGreenNoTrim(img, c * cw + px0, r * ch + py0, cw - px0 * 2, ch - py0 * 2, 160, false));
+          }
+        }
+      }
+      wepReloadSeq[id] = frames;
+    });
+  }
+
+  function applyForwardWep(url, id, replaceAds) {
+    loadImg(url, function(img) {
+      var sp = cutGreenNoTrim(img, 0, 0, img.width, img.height, 220, false);
+      if (!wepPoses[id]) { wepPoses[id] = {}; }
+      if (!wepUserHip[id]) {
+        wepPoses[id].hip = sp;
+        vmCanvas[id] = sp;
+      }
+      if (replaceAds) { wepPoses[id].ads = sp; }
+    });
+  }
+
+  function applyUserHipES5(url, id, isAlphaPng) {
+    loadImg(url, function(img) {
+      var targetH = 240;
+      var scale = targetH / Math.max(1, img.height);
+      var rw = Math.max(16, Math.round(img.width * scale));
+      var rh = Math.max(16, Math.round(img.height * scale));
+      var c = makeCanvas(rw, rh);
+      var c2 = c.getContext('2d');
+      c2.drawImage(img, 0, 0, rw, rh);
+      if (!isAlphaPng) {
+        try {
+          var idata = c2.getImageData(0, 0, rw, rh);
+          var d = idata.data;
+          var total = rw * rh;
+          var rem = [];
+          var st = [];
+          var sp = 0, i, o, mx, cur, cx0, cy0;
+          for (i = 0; i < total; i++) { rem[i] = 0; }
+          function seed(idx) {
+            if (rem[idx]) return;
+            o = idx * 4;
+            mx = d[o] > d[o + 1] ? d[o] : d[o + 1];
+            if (d[o + 2] > mx) mx = d[o + 2];
+            if (mx <= 12) { rem[idx] = 1; st[sp++] = idx; }
+          }
+          for (i = 0; i < rw; i++) { seed(i); seed((rh - 1) * rw + i); }
+          for (i = 0; i < rh; i++) { seed(i * rw); seed(i * rw + rw - 1); }
+          while (sp > 0) {
+            cur = st[--sp];
+            cx0 = cur % rw;
+            cy0 = (cur - cx0) / rw;
+            if (cx0 > 0) seed(cur - 1);
+            if (cx0 + 1 < rw) seed(cur + 1);
+            if (cy0 > 0) seed(cur - rw);
+            if (cy0 + 1 < rh) seed(cur + rw);
+          }
+          for (i = 0; i < total; i++) {
+            o = i * 4;
+            if (rem[i]) {
+              d[o + 3] = 0;
+            } else {
+              cx0 = i % rw; cy0 = (i - cx0) / rw;
+              if ((cx0 > 0 && rem[i - 1]) || (cx0 + 1 < rw && rem[i + 1]) || (cy0 > 0 && rem[i - rw]) || (cy0 + 1 < rh && rem[i + rw])) {
+                mx = d[o] > d[o + 1] ? d[o] : d[o + 1];
+                if (d[o + 2] > mx) mx = d[o + 2];
+                if (mx <= 26) { d[o + 3] = Math.max(0, Math.min(255, Math.round((mx / 26) * 255))); }
+              }
+            }
+          }
+          c2.putImageData(idata, 0, 0);
+        } catch (e) {}
+      }
+      if (!wepPoses[id]) { wepPoses[id] = {}; }
+      wepPoses[id].hip = c;
+      wepUserHip[id] = true;
+      vmCanvas[id] = c;
+    });
+  }
+
+  var wepReloadSeq = { ak: [], glock: [], sniper: [], shotgun: [] };
+  var soldierTurn = null;
+  var soldierWalkR = null, soldierWalkL = null;
 
   function initAssets() {
     loadImg('/src/assets/images/trench_textures_atlas_1798476790723.jpg', function(img) {
@@ -452,25 +661,54 @@
     loadImg('/src/assets/images/soldier_enemy_sheet_1798476788438.jpg', function(img) {
       enemyPoses = sliceChar(img);
     });
+    loadImg('/src/assets/images/soldier_360_8angle_sheet_1798480174077.jpg', function(img) {
+      var cw = img.width * 0.25, ch = img.height * 0.5;
+      var px0 = Math.max(3, Math.round(cw * 0.02));
+      var padBotTop = Math.max(4, Math.round(ch * 0.015));
+      var padTopBot = Math.max(8, Math.round(ch * 0.045));
+      function mkT(col, row, mir) {
+        var sy = row === 0 ? 4 : (ch + padTopBot);
+        var sh = row === 0 ? (ch - padBotTop - 4) : (img.height - sy - 4);
+        return cutGreen(img, col * cw + px0, sy, cw - px0 * 2, sh, 128, mir, true);
+      }
+      soldierTurn = [
+        mkT(0, 0, false), mkT(3, 1, true), mkT(1, 0, false), mkT(1, 1, true),
+        mkT(0, 1, false), mkT(1, 1, false), mkT(2, 1, false), mkT(3, 1, false)
+      ];
+    });
+    loadImg('/src/assets/images/soldier_walk_8frame_sheet_1798480174071.jpg', function(img) {
+      var cw = img.width * 0.25, ch = img.height * 0.5;
+      var px0 = Math.max(3, Math.round(cw * 0.018)), py0 = Math.max(3, Math.round(ch * 0.032));
+      var pts = [[0, 0], [1, 0], [2, 0], [3, 0], [2, 1], [3, 1]], i;
+      soldierWalkR = []; soldierWalkL = [];
+      for (i = 0; i < pts.length; i++) {
+        soldierWalkR.push(cutGreen(img, pts[i][0] * cw + px0, pts[i][1] * ch + py0, cw - px0 * 2, ch - py0 * 2, 128, false, true));
+        soldierWalkL.push(cutGreen(img, pts[i][0] * cw + px0, pts[i][1] * ch + py0, cw - px0 * 2, ch - py0 * 2, 128, true, true));
+      }
+    });
     loadImg('/src/assets/images/zombie_sprite_sheet_1798476789175.jpg', function(img) {
       zombiePoses = sliceChar(img);
     });
-    loadImg('/src/assets/images/ak74_poses_sheet_1798477617310.jpg', function(img) {
-      sliceWepSheet(img, 'ak');
-    });
-    loadImg('/src/assets/images/glock19_poses_sheet_1798477618556.jpg', function(img) {
-      sliceWepSheet(img, 'glock');
-    });
+    /* Keep sniper 3-column middle scope tube only */
     loadImg('/src/assets/images/sniper_poses_sheet_1798477621419.jpg', function(img) {
-      sliceWepSheet(img, 'sniper');
-    });
-    loadImg('/src/assets/images/shotgun_poses_sheet_1798477620655.jpg', function(img) {
-      sliceWepSheet(img, 'shotgun');
+      if (!wepPoses.sniper) { wepPoses.sniper = {}; }
+      wepPoses.sniper.ads = cutGreen(img, img.width * 0.336, img.height * 0.005, img.width * 0.328, img.height * 0.49, 260, false);
     });
     applyForwardWep('/src/assets/images/ak74_green_forward_1798478024151.jpg', 'ak', true);
     applyForwardWep('/src/assets/images/glock19_fps_forward_1798477995055.jpg', 'glock', true);
     applyForwardWep('/src/assets/images/sniper_fps_forward_1798477995322.jpg', 'sniper', false);
     applyForwardWep('/src/assets/images/shotgun_fps_forward_1798477997657.jpg', 'shotgun', true);
+    applyUserHipES5('/assets/aistudio/file_000000000d40920e99f7899cc28d2154_29ed414b.png', 'ak', true);
+    applyUserHipES5('/assets/aistudio/file_00000000ee6c920e8e5bc19509dee4b3_a420a4e2.png', 'glock', false);
+    applyUserHipES5('/assets/aistudio/file_000000000f94920e865fc04e04f6233b_e4c55d71.png', 'sniper', false);
+    applyReload2x2('/src/assets/images/ak74_fps_reload_sheet_1798479678256.jpg', 'ak');
+    applyReload2x2('/src/assets/images/glock19_fps_reload_sheet_1798479679658.jpg', 'glock');
+    applyReload2x2('/src/assets/images/sniper_fps_reload_v2_1798479704472.jpg', 'sniper');
+    applyReload2x2('/src/assets/images/shotgun_fps_reload_v2_1798479704384.jpg', 'shotgun');
+    applySmooth8Reload('/src/assets/images/ak74_smooth_8frame_sheet_1798480171248.jpg', 'ak');
+    applySmooth8Reload('/src/assets/images/glock19_smooth_8frame_sheet_1798480176461.jpg', 'glock');
+    applySmooth8Reload('/src/assets/images/sniper_smooth_8frame_sheet_1798480197513.jpg', 'sniper');
+    applySmooth8Reload('/src/assets/images/shotgun_smooth_8frame_sheet_1798480198659.jpg', 'shotgun');
     loadImg('/src/assets/images/trench_world_atlas_v2_1798478744884.jpg', function(img) {
       var cw = img.width / 4, ch = img.height / 2;
       var k, c, cc;
@@ -828,19 +1066,28 @@
       if (a.zombie) {
         aliveZ++;
         if (dist > 1.3) {
+          var ox = a.x, oz = a.z;
           var sx = a.x + (dx / dist) * (1.8 + wave * 0.2) * dt;
           var sz = a.z + (dz / dist) * (1.8 + wave * 0.2) * dt;
           if (tileAt(sx, a.z) === 0) a.x = sx;
           if (tileAt(a.x, sz) === 0) a.z = sz;
-          a.bob += dt * 7;
+          if (Math.abs(a.x - ox) + Math.abs(a.z - oz) > 0.002) {
+            a.moving = true;
+            a.bob += dt * 7;
+          } else {
+            a.moving = false;
+          }
         } else if (!dead && a.fireCd <= 0) {
+          a.moving = false;
           a.fireCd = 0.95;
           hp = Math.max(0, hp - 12);
           dmgFlash = 0.7;
           tiltRoll = (Math.random() > 0.5 ? 1 : -1) * 0.08;
+        } else {
+          a.moving = false;
         }
       } else if (modeList[modeIdx] === 'normal') {
-        a.bob += dt * 3.5;
+        a.moving = false;
         if (a.fireCd <= 0 && dist < 24) {
           a.fireCd = 1.6 + Math.random();
           a.muzT = 0.09;
@@ -850,6 +1097,8 @@
             tiltRoll = (Math.random() > 0.5 ? 1 : -1) * 0.06;
           }
         }
+      } else {
+        a.moving = false;
       }
       if (hp <= 0 && !dead) {
         dead = true;
@@ -1062,9 +1311,10 @@
       var fallT = !a.alive ? Math.min(1, a.deadT / 0.72) : 0;
       var hScale = a.stance === 'dead' ? (fallT < 0.2 ? 0.94 : fallT < 0.42 ? 0.72 : fallT < 0.65 ? 0.50 : 0.29) : a.stance === 'prone' ? 0.42 : a.stance === 'crouch' ? 0.72 : 1.0;
       var sh = (1.9 * hScale * focal) / dp;
-      var bobOff = a.alive ? Math.abs(Math.sin(a.bob)) * sh * 0.05 : 0;
+      var isMov = (a.alive && a.moving);
+      var bobOff = isMov ? Math.abs(Math.sin(a.bob)) * sh * 0.04 : 0;
       var gy = horiz + (1.45 * focal) / dp - bobOff;
-      var lean = a.alive ? (a.zombie ? Math.sin(a.bob) * 0.14 : Math.sin(a.bob) * 0.04) : 0;
+      var lean = isMov ? (a.zombie ? Math.sin(a.bob) * 0.12 : Math.sin(a.bob) * 0.03) : 0;
       var hitOff = a.hitT > 0 ? Math.sin(a.hitT * 45) * 4 : 0;
 
       if (set) {
@@ -1079,6 +1329,15 @@
           else if (a.deadT < 0.60) sp = fset.mid;
           else if (a.deadT < 0.76) sp = fset.imp;
           else sp = Math.abs(rel) > 2.2 ? fset.prone : Math.abs(rel) < 0.9 ? fset.back : fset.side;
+        } else if (!a.zombie && a.hitT <= 0 && a.stance === 'stand' && isMov && soldierWalkR && Math.abs(rel) >= 0.6 && Math.abs(rel) <= 2.5) {
+          var wf = rel >= 0 ? soldierWalkR : soldierWalkL;
+          var wn = wf.length;
+          var wi = ((Math.floor(a.bob * 0.95) % wn) + wn) % wn;
+          sp = wf[wi];
+        } else if (!a.zombie && a.hitT <= 0 && a.stance === 'stand' && soldierTurn && soldierTurn.length === 8) {
+          var nYaw = ((rel % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          var ti = Math.floor((nYaw / (Math.PI * 2)) * 8 + 0.5) % 8;
+          sp = soldierTurn[ti];
         } else {
           sp = (a.stance === 'dead' && fallT >= 0.7) ? set.dead : (a.hitT > 0 || (a.stance === 'dead' && fallT < 0.7)) ? set.hit : a.stance === 'prone' ? set.prone : a.stance === 'crouch' ? set.crouch :
             Math.abs(rel) < 0.7 ? set.front : Math.abs(rel) > 2.4 ? set.back : rel > 0 ? set.diagR : set.diagL;
@@ -1087,6 +1346,7 @@
         octx.save();
         octx.translate(scx + hitOff, gy);
         if (Math.abs(lean) > 0.02) octx.rotate(lean);
+        octx.globalAlpha = 1;
         octx.drawImage(sp, -sw * 0.5, -sh, sw, sh);
         octx.restore();
       } else {
@@ -1147,7 +1407,14 @@
       } else if (adsBlend > 0.35) {
         poseKey = 'ads';
       }
+      var isLandscape = (vw > vh * 1.15);
       var vm = pset ? pset[poseKey] : vmCanvas[k];
+      if (reloading && !isLandscape && wepReloadSeq[k] && wepReloadSeq[k].length >= 4) {
+        var rSeq = wepReloadSeq[k];
+        var rfCl = Math.max(0, Math.min(0.9999, relFrac));
+        var ri = Math.min(rSeq.length - 1, Math.floor(rfCl * rSeq.length));
+        vm = rSeq[ri];
+      }
       var isAds = (poseKey === 'ads');
       var isSniperScoped = (k === 'sniper' && adsBlend > 0.55);
 
@@ -1155,16 +1422,36 @@
         var an = wepAnchors[k];
         var ease = 1 - Math.pow(1 - adsBlend, 3);
         var ratio = vm.width / Math.max(1, vm.height);
-        var isFwd = (poseKey === 'hip' || (isAds && !isSniperScoped));
+        var isUserHip = (poseKey === 'hip' && wepUserHip[k]);
+        var isFwd = (!isUserHip && (poseKey === 'hip' || (isAds && !isSniperScoped)));
         var vmh = 0, vmw = 0, bx = 0, by = 0;
         var eqDip = (1 - equipT) * vh * 0.36;
         var relDip = reloading ? Math.sin(relFrac * Math.PI) * 18 : 0;
+        var isMovP = (mv.f || mv.b || mv.l || mv.r || keys[87] || keys[83] || keys[65] || keys[68]) ? 1 : 0;
+        var stepX = isMovP * Math.sin(bob) * 8 * (1 - ease * 0.72);
+        var stepY = isMovP * Math.pow(Math.abs(Math.cos(bob)), 1.4) * 6 * (1 - ease * 0.72);
+        var stepRoll = isMovP * Math.sin(bob) * 0.011 * (1 - ease * 0.72);
 
         if (isSniperScoped) {
           vmh = vh * an.as;
           vmw = vmh * ratio;
           bx = cx - vmw * an.ax;
           by = cy - vmh * an.ay - recoil * 6;
+        } else if (isUserHip) {
+          if (isLandscape) {
+            vmh = vh * (k === 'ak' ? 1.04 : k === 'sniper' ? 0.96 : 0.94);
+            vmw = vmh * ratio;
+          } else {
+            vmw = k === 'ak' ? vw * 1.48 : k === 'sniper' ? vw * 1.24 : vw * 1.18;
+            vmh = vmw / ratio;
+          }
+          var rPad = isLandscape ? 26 : 18;
+          var bPad = isLandscape ? 22 : 18;
+          var liftY = (adsBlend / 0.35) * Math.min(26, vh * 0.04);
+          bx = vw + rPad - vmw * an.hr + stepX + swayX * 0.45;
+          by = vh + bPad - vmh - liftY + stepY + recoil * 8 + eqDip;
+          if (equipT >= 0.99 && by + vmh < vh + 6) { by = vh + 6 - vmh; }
+          if (bx + vmw * an.hr < vw + 6) { bx = vw + 6 - vmw * an.hr; }
         } else if (isFwd) {
           var hh = vh * an.hs, hw = hh * ratio;
           var hx = cx - hw * an.hx, hy = vh - hh * an.hb;
@@ -1172,19 +1459,21 @@
           var ax = cx - aw * an.ax, ay = cy - ah * an.ay;
           vmw = hw + (aw - hw) * ease;
           vmh = hh + (ah - hh) * ease;
-          bx = hx + (ax - hx) * ease + (Math.cos(bob) * 6 + swayX) * (1 - ease * 0.72);
-          by = hy + (ay - hy) * ease + Math.abs(Math.sin(bob)) * 6 * (1 - ease * 0.72) + recoil * 10 + eqDip;
+          bx = hx + (ax - hx) * ease + (stepX + swayX) * (1 - ease * 0.72);
+          by = hy + (ay - hy) * ease + stepY * (1 - ease * 0.72) + recoil * 10 + eqDip;
         } else {
-          vmh = vh * 0.78;
+          var isRightStock = (k !== 'glock' && poseKey !== 'bolt');
+          vmh = vh * (isLandscape ? 1.06 : 0.96);
           vmw = vmh * ratio;
-          bx = cx - vmw * 0.5;
-          by = vh - vmh * 0.90 + relDip + eqDip;
+          bx = isRightStock ? (cx - vmw * 0.5 + vw * (isLandscape ? 0.02 : 0.03)) : (cx - vmw * 0.5);
+          by = vh - vmh * (isLandscape ? 0.96 : 0.94) + relDip * 0.4 + eqDip;
+          if (equipT >= 0.99 && by + vmh < vh + 10) { by = vh + 10 - vmh; }
         }
 
         if (muzzleT > 0 && !isSniperScoped && fxImgs.muzzle) {
-          var mfSz = vmh * (k === 'shotgun' ? 0.34 : 0.24);
-          var mx0 = isFwd ? (bx + vmw * an.mx) : cx;
-          var my0 = isFwd ? (by + vmh * an.my) : (by + vmh * 0.24);
+          var mfSz = vmh * (k === 'shotgun' ? 0.34 : 0.22);
+          var mx0 = isUserHip ? (bx + vmw * an.hmx) : isFwd ? (bx + vmw * an.mx) : cx;
+          var my0 = isUserHip ? (by + vmh * an.hmy) : isFwd ? (by + vmh * an.my) : (by + vmh * 0.24);
           ctx.save();
           ctx.translate(mx0, my0);
           ctx.rotate(muzSeed);
@@ -1192,8 +1481,8 @@
           ctx.restore();
         }
 
-        var pivX = (isFwd || isSniperScoped) ? (bx + vmw * an.ax) : (bx + vmw * 0.5);
-        var pivY = (isFwd || isSniperScoped) ? (by + vmh * an.ay) : (by + vmh * 0.5);
+        var pivX = isUserHip ? (bx + vmw * an.hr) : (isFwd || isSniperScoped) ? (bx + vmw * an.ax) : cx;
+        var pivY = isUserHip ? (by + vmh) : (isFwd || isSniperScoped) ? (by + vmh * an.ay) : (vh + 16);
         if (isSniperScoped) {
           var sr = vmh * 0.121;
           ctx.fillStyle = 'rgba(0,0,0,0.96)';
@@ -1205,8 +1494,8 @@
 
         ctx.save();
         ctx.translate(pivX, pivY);
-        ctx.rotate((1 - equipT) * 0.16 - recoil * (isSniperScoped ? 0.01 : 0.022));
-        ctx.drawImage(vm, -(pivX - bx), -(pivY - by), vmw, vmh);
+        ctx.rotate((isSniperScoped ? 0 : stepRoll) + (1 - equipT) * 0.16 - recoil * (isSniperScoped ? 0.01 : 0.02));
+        drawWeaponOpaqueES5(ctx, vm, -(pivX - bx), -(pivY - by), vmw, vmh, vh);
         if (isAds && !reloading && (k === 'ak' || k === 'sniper')) {
           if (k === 'ak') {
             ctx.fillStyle = 'rgba(255,40,40,0.34)';

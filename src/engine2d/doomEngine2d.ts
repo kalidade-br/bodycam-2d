@@ -37,7 +37,7 @@ import {
 import {
   createInitialSpriteAtlas,
   loadDoomSpriteAtlas,
-  selectCharacterPose,
+  type CharacterPoseKey,
   type DeathPoseKey,
   type DoomSpriteAtlas2D,
   type ProcessedSprite,
@@ -155,6 +155,10 @@ interface ActorEntity2D {
   impactSoundPlayed?: boolean;
   fallDir?: 1 | -1;
   isTrainingBot?: boolean;
+  isMoving?: boolean;
+  moveHoldTimer?: number;
+  prevX?: number;
+  prevZ?: number;
   targetX?: number;
   targetZ?: number;
   targetYaw?: number;
@@ -519,6 +523,78 @@ export function createDoomEngine2D(
   let crosshairSpread = 0;
   let turnSwayX = 0;
   let turnSwayY = 0;
+  // Minimal bottom-edge vertical seal cache (prevents arms lifting off bottom during bob/recoil — zero side stretching!)
+  interface SpriteBottomEdge {
+    row: number;
+    minX: number;
+    maxX: number;
+  }
+  const spriteBottomCache = new WeakMap<HTMLCanvasElement, SpriteBottomEdge | null>();
+
+  const getSpriteBottomEdge = (c: HTMLCanvasElement): SpriteBottomEdge | null => {
+    if (spriteBottomCache.has(c)) return spriteBottomCache.get(c) ?? null;
+    const w = c.width;
+    const h = c.height;
+    let info: SpriteBottomEdge | null = null;
+    try {
+      const ctx2 = c.getContext('2d');
+      if (ctx2 && w >= 12 && h >= 12) {
+        const d = ctx2.getImageData(0, 0, w, h).data;
+        const minSpanX = Math.max(10, Math.floor(w * 0.08));
+        const maxScanY = Math.min(18, Math.floor(h * 0.1));
+        for (let y = h - 1; y >= h - maxScanY; y--) {
+          let lo = w;
+          let hi = -1;
+          for (let x = 0; x < w; x++) {
+            if (d[(y * w + x) * 4 + 3] > 175) {
+              if (x < lo) lo = x;
+              if (x > hi) hi = x;
+            }
+          }
+          if (hi - lo >= minSpanX) {
+            info = { row: y, minX: lo, maxX: hi + 1 };
+            break;
+          }
+        }
+      }
+    } catch {
+      // Ignore tainted-canvas readback errors
+    }
+    spriteBottomCache.set(c, info);
+    return info;
+  };
+
+  const drawWeaponOpaque = (
+    targetCtx: CanvasRenderingContext2D,
+    vm: HTMLCanvasElement,
+    ox: number,
+    oy: number,
+    dw: number,
+    dh: number,
+    viewH: number
+  ) => {
+    targetCtx.globalAlpha = 1;
+    const bottom = getSpriteBottomEdge(vm);
+    if (bottom) {
+      const sx = dw / Math.max(1, vm.width);
+      const sy = dh / Math.max(1, vm.height);
+      const sealH = Math.min(44, Math.max(24, Math.round(viewH * 0.06)));
+      const bw = bottom.maxX - bottom.minX;
+      const by = Math.max(0, bottom.row - 1);
+      targetCtx.drawImage(
+        vm,
+        bottom.minX,
+        by,
+        bw,
+        2,
+        ox + bottom.minX * sx,
+        oy + by * sy,
+        bw * sx,
+        sealH + (vm.height - by) * sy
+      );
+    }
+    targetCtx.drawImage(vm, ox, oy, dw, dh);
+  };
   let damageTiltRoll = 0;
   let killFlashTimer = 0;
   let recoilRollDir = 1;
@@ -1405,6 +1481,10 @@ export function createDoomEngine2D(
       if (a.muzzleTimer > 0) a.muzzleTimer = Math.max(0, a.muzzleTimer - dt);
       if (a.fireCooldown > 0) a.fireCooldown = Math.max(0, a.fireCooldown - dt);
 
+      // Track true frame-to-frame displacement for honest idle-vs-walking animation
+      const prevAx = a.prevX ?? a.x;
+      const prevAz = a.prevZ ?? a.z;
+
       // Remote player interpolation
       if (a.team === 'remote') {
         if (a.targetX !== undefined && a.targetZ !== undefined) {
@@ -1415,7 +1495,17 @@ export function createDoomEngine2D(
         if (a.targetYaw !== undefined) {
           a.yaw += normalizeAngle(a.targetYaw - a.yaw) * Math.min(1, dt * 14);
         }
-        a.bobPhase += dt * 4.5;
+        const remSpd = Math.hypot(a.x - prevAx, a.z - prevAz) / Math.max(0.001, dt);
+        a.prevX = a.x;
+        a.prevZ = a.z;
+        if (remSpd > 0.35) {
+          a.isMoving = true;
+          a.moveHoldTimer = 0.16;
+          a.bobPhase += dt * Math.min(10, remSpd * 2.2);
+        } else {
+          a.moveHoldTimer = Math.max(0, (a.moveHoldTimer ?? 0) - dt);
+          a.isMoving = a.moveHoldTimer > 0;
+        }
         continue;
       }
 
@@ -1440,9 +1530,19 @@ export function createDoomEngine2D(
           );
           a.x = res.x;
           a.z = res.z;
-          a.bobPhase += dt * (a.zombieVariant === 'runner' ? 12 : 6.5);
+          const zSpd = Math.hypot(a.x - prevAx, a.z - prevAz) / Math.max(0.001, dt);
+          a.prevX = a.x;
+          a.prevZ = a.z;
+          if (zSpd > 0.22) {
+            a.isMoving = true;
+            a.moveHoldTimer = 0.18;
+            a.bobPhase += dt * (a.zombieVariant === 'runner' ? 12 : 6.5);
+          } else {
+            a.moveHoldTimer = Math.max(0, (a.moveHoldTimer ?? 0) - dt);
+            a.isMoving = a.moveHoldTimer > 0;
+          }
           a.stepTimer -= dt;
-          if (a.stepTimer <= 0 && dist < 14) {
+          if (a.stepTimer <= 0 && dist < 14 && a.isMoving) {
             audio.playNpcFootstep({
               worldPos: { x: a.x, y: 0, z: a.z },
               distanceM: dist,
@@ -1452,9 +1552,16 @@ export function createDoomEngine2D(
             a.stepTimer = a.zombieVariant === 'runner' ? 0.34 : 0.62;
           }
         } else if (!isDead && a.fireCooldown <= 0) {
+          a.prevX = a.x;
+          a.prevZ = a.z;
+          a.isMoving = false;
           a.fireCooldown = a.zombieVariant === 'brute' ? 1.15 : 0.92;
           audio.playZombieClawHit();
           applyPlayerDamage(a.zombieVariant === 'brute' ? 28 : 14, a.x, a.z);
+        } else {
+          a.prevX = a.x;
+          a.prevZ = a.z;
+          a.isMoving = false;
         }
         continue;
       }
@@ -1493,7 +1600,12 @@ export function createDoomEngine2D(
         }
       }
 
-      if (!hasTarget) continue;
+      if (!hasTarget) {
+        a.prevX = a.x;
+        a.prevZ = a.z;
+        a.isMoving = false;
+        continue;
+      }
 
       const los = minDist < 42 && castLineOfSight2D(map, a.x, a.z, tgtX, tgtZ);
       const dx = tgtX - a.x;
@@ -1521,9 +1633,21 @@ export function createDoomEngine2D(
         const res = resolveCircleWallCollision(map, a.x + mvX * dt, a.z + mvZ * dt, 0.38);
         a.x = res.x;
         a.z = res.z;
-        if (Math.hypot(mvX, mvZ) > 0.25) {
-          a.bobPhase += dt * 7;
+        const realSpd = Math.hypot(a.x - prevAx, a.z - prevAz) / Math.max(0.001, dt);
+        a.prevX = a.x;
+        a.prevZ = a.z;
+        if (realSpd > 0.28) {
+          a.isMoving = true;
+          a.moveHoldTimer = 0.16;
+          a.bobPhase += dt * Math.min(9, realSpd * 2.4 + 2.5);
+        } else {
+          a.moveHoldTimer = Math.max(0, (a.moveHoldTimer ?? 0) - dt);
+          a.isMoving = a.moveHoldTimer > 0;
         }
+      } else {
+        a.prevX = a.x;
+        a.prevZ = a.z;
+        a.isMoving = false;
       }
 
       if (los && a.fireCooldown <= 0) {
@@ -2697,10 +2821,11 @@ export function createDoomEngine2D(
       items.push({
         dist: p.depth,
         draw: () => {
-          const isMoving = a.alive && (a.team === 'zombie' || a.bobPhase > 0);
+          // Strict truth-based locomotion: NEVER play walking stride/bob when standing still!
+          const isMoving = a.alive && Boolean(a.isMoving);
           const strideAmt = isMoving ? Math.sin(a.bobPhase) : 0;
-          const bobOffset = a.alive ? Math.abs(strideAmt) * (a.team === 'zombie' ? 0.08 : 0.05) : 0;
-          const idleBreath = a.alive ? Math.sin(elapsedSec * 2.4 + i * 1.7) * 0.015 : 0;
+          const bobOffset = isMoving ? Math.abs(strideAmt) * (a.team === 'zombie' ? 0.065 : 0.032) : 0;
+          const idleBreath = a.alive ? Math.sin(elapsedSec * 2.1 + i * 1.7) * 0.012 : 0;
           const groundY = horizon + ((1.55 + eyeBias * 1.55) * focalLen) / p.depth;
           const fullH = ((1.92 * a.scale) * focalLen) / p.depth * (1 + idleBreath);
 
@@ -2717,6 +2842,19 @@ export function createDoomEngine2D(
           let sp: ProcessedSprite | null = null;
           let flashCanvas: HTMLCanvasElement | null = null;
 
+          const turntable =
+            a.team === 'zombie'
+              ? null
+              : a.team === 'ally'
+                ? atlas.allyTurntable
+                : atlas.soldierTurntable;
+          const walkLoop =
+            a.team === 'zombie'
+              ? null
+              : a.team === 'ally'
+                ? atlas.allyWalkLoop
+                : atlas.soldierWalkLoop;
+
           if (!a.alive && deathSet) {
             // TRUE 8-FRAME SEQUENTIAL PHOTOGRAPHIC DEATH-FALL & PERSISTENT DIRECTIONAL CORPSE!
             const sidePack =
@@ -2728,52 +2866,53 @@ export function createDoomEngine2D(
             else if (a.deathTime < 0.60) dk = 'midFall';
             else if (a.deathTime < 0.76) dk = 'impact';
             else {
-              // Resting corpse viewed from different camera angles reveals back/prone/side perspectives!
               if (absRel > Math.PI * 0.70) dk = 'deadProne';
               else if (absRel < Math.PI * 0.32) dk = a.deathVariant === 'prone' ? 'deadProne' : 'deadBack';
               else dk = 'deadSide';
             }
             sp = sidePack[dk];
-          } else if (a.alive && actionSet && a.hitTimer <= 0.02 && a.stance !== 'prone') {
-            // Living soldier / ally multi-frame photographic locomotion & combat action cycle!
-            if (a.stance === 'crouching') {
-              sp = mirrorRight ? actionSet.crouchAimR : actionSet.crouchAimL;
-            } else if (absRel > Math.PI * 0.76) {
-              sp = actionSet.backPatrol;
-            } else if (a.muzzleTimer > 0 && absRel < Math.PI * 0.35) {
-              sp = actionSet.aimFront;
-            } else if (a.fireCooldown > 0.55 && a.fireCooldown < 0.95 && absRel < Math.PI * 0.45) {
-              sp = mirrorRight ? actionSet.reloadR : actionSet.reloadL;
-            } else if (absRel >= Math.PI * 0.24 && absRel <= Math.PI * 0.76) {
-              // Walking stride alternates cleanly between stride A and stride B!
-              const stepA = Math.sin(a.bobPhase * 1.15) >= 0;
-              sp = mirrorRight
-                ? (stepA ? actionSet.walkAR : actionSet.walkBR)
-                : (stepA ? actionSet.walkAL : actionSet.walkBL);
+          } else if (spriteSet) {
+            if (a.hitTimer > 0.03) {
+              sp = spriteSet.poses.hit;
+              flashCanvas = spriteSet.hitFlash.hit;
+              leanAngle = hitFrac * (i % 2 === 0 ? 0.12 : -0.12);
+            } else if (a.stance === 'prone') {
+              sp = mirrorRight ? spriteSet.poses.proneRight : spriteSet.poses.proneLeft;
+            } else if (a.stance === 'crouching') {
+              sp = mirrorRight ? spriteSet.poses.crouchRight : spriteSet.poses.crouchLeft;
+            } else if (isMoving && walkLoop && absRel >= Math.PI * 0.20 && absRel <= Math.PI * 0.80) {
+              // 6-FRAME SOLID OPAQUE WALK CYCLE (zero ghostly double-exposure!)
+              const frames = mirrorRight ? walkLoop.right : walkLoop.left;
+              const n = frames.length;
+              const idx = ((Math.floor(a.bobPhase * 0.95) % n) + n) % n;
+              sp = frames[idx];
+              leanAngle = strideAmt * 0.018;
+            } else if (turntable && turntable.length === 8) {
+              // 8-ANGLE 360° SOLID OPAQUE TURNTABLE (zero transparent flicker!)
+              const normYaw = ((relAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+              const idx = Math.floor((normYaw / (Math.PI * 2)) * 8 + 0.5) % 8;
+              sp = turntable[idx];
+              leanAngle = isMoving ? strideAmt * 0.025 : 0;
+            } else if (absRel > Math.PI * 0.74) {
+              sp = spriteSet.poses.back;
+              leanAngle = isMoving ? strideAmt * 0.03 : 0;
+            } else if (absRel < Math.PI * 0.24) {
+              sp = spriteSet.poses.front;
+              leanAngle = isMoving ? strideAmt * (a.team === 'zombie' ? 0.09 : 0.025) : 0;
+            } else if (isMoving) {
+              const stepA = Math.sin(a.bobPhase * 1.1) >= 0;
+              const pk: CharacterPoseKey = mirrorRight
+                ? stepA ? 'sideRight' : 'diagRight'
+                : stepA ? 'sideLeft' : 'diagLeft';
+              sp = spriteSet.poses[pk];
+              leanAngle = strideAmt * (a.team === 'zombie' ? 0.10 : 0.025);
             } else {
-              sp = absRel < Math.PI * 0.16 ? actionSet.aimFront : mirrorRight ? actionSet.strafeR : actionSet.strafeL;
+              sp = mirrorRight ? spriteSet.poses.diagRight : spriteSet.poses.diagLeft;
             }
-            if (a.hitTimer > 0.03) flashCanvas = actionSet.hitFlashFront;
           }
 
-          // Fallback to 8-angle character sheet (always used for living zombies, prone soldiers, and oblique angles)
-          if (!sp && spriteSet) {
-            const poseKey = selectCharacterPose(
-              a.yaw,
-              camX,
-              camZ,
-              a.x,
-              a.z,
-              a.stance,
-              a.hitTimer
-            );
-            sp = spriteSet.poses[poseKey];
-            flashCanvas = a.hitTimer > 0.03 ? spriteSet.hitFlash[poseKey] : null;
-            leanAngle = a.alive
-              ? (a.team === 'zombie'
-                  ? strideAmt * 0.12 + Math.sin(elapsedSec * 4 + i) * 0.04
-                  : strideAmt * 0.035) + hitFrac * (i % 2 === 0 ? 0.14 : -0.14)
-              : 0;
+          if (!sp && actionSet) {
+            sp = mirrorRight ? actionSet.strafeR : actionSet.strafeL;
           }
 
           if (sp) {
@@ -2797,14 +2936,12 @@ export function createDoomEngine2D(
               offCtx.fill();
             }
 
-            // Persistent corpses never vanish after 6s — they stay cleanly until corpseQueue cap is exceeded!
-            const corpseFade = 1;
-
             if (Math.abs(leanAngle) > 0.015) {
               offCtx.save();
               offCtx.translate(p.sx + staggerX, footAnchor);
               offCtx.rotate(leanAngle);
               if (zBuffer[Math.max(0, Math.min(W - 1, Math.round(p.sx)))] > p.depth) {
+                offCtx.globalAlpha = 1;
                 offCtx.drawImage(flashCanvas || sp.canvas, -drawW * 0.5, -drawH, drawW, drawH);
               }
               offCtx.restore();
@@ -2816,7 +2953,7 @@ export function createDoomEngine2D(
                 drawW,
                 drawH,
                 p.depth,
-                corpseFade
+                1
               );
             }
 
@@ -3147,10 +3284,12 @@ export function createDoomEngine2D(
         ctx.restore();
       }
 
-      // 8B. Choose EXACT photorealistic weapon image frame based on current action!
+      // 8B. Choose EXACT solid-opaque photorealistic weapon frame (zero transparent ghosting/flicker!)
+      const reloadSeq = atlas.weaponReloadSeq[activeWeapon];
       let activePoseKey: WeaponPoseKey = 'hip';
+
       if (isReloading) {
-        const f = 1 - Math.max(0, reloadTimer) / spec.reloadSec;
+        const f = Math.max(0, Math.min(1, 1 - Math.max(0, reloadTimer) / spec.reloadSec));
         activePoseKey = f < 0.44 ? 'magOut' : f < 0.78 ? 'magIn' : 'bolt';
       } else if (boltCycleTimer > 0) {
         activePoseKey = 'bolt';
@@ -3163,31 +3302,57 @@ export function createDoomEngine2D(
             : inspectPhase < Math.PI * 1.38
               ? 'inspectR'
               : 'magOut';
-      } else if (sprintBlend > 0.45 && adsBlend < 0.2) {
-        activePoseKey = 'sprint';
       } else if (adsBlend > 0.32) {
         activePoseKey = 'ads';
       }
 
       const activeFrame = poseSet ? poseSet[activePoseKey] : null;
-      const vmCanvas = activeFrame ? activeFrame.canvas : atlas.weaponViewmodels[activeWeapon];
+      let vmCanvas = activeFrame ? activeFrame.canvas : atlas.weaponViewmodels[activeWeapon];
+
+      const isLandscape = viewW > viewH * 1.1;
+
+      // On portrait, use the 8-frame sequence; on wide landscape, use the wider 4:3 (1.34:1) reload frames
+      // so arms stay unstretched and exit cleanly through the bottom border.
+      if (isReloading) {
+        const widePack = atlas.weaponReloadWide[activeWeapon];
+        if (
+          isLandscape &&
+          widePack &&
+          (activePoseKey === 'magOut' || activePoseKey === 'magIn' || activePoseKey === 'bolt')
+        ) {
+          vmCanvas = widePack[activePoseKey].canvas;
+        } else if (!isLandscape && reloadSeq && reloadSeq.length >= 4) {
+          const f = Math.max(0, Math.min(0.9999, 1 - Math.max(0, reloadTimer) / spec.reloadSec));
+          const idx = Math.min(reloadSeq.length - 1, Math.floor(f * reloadSeq.length));
+          vmCanvas = reloadSeq[idx].canvas;
+        }
+      }
       const ease = 1 - Math.pow(1 - adsBlend, 3);
       const isSniperScoped = activeWeapon === 'sniper' && adsBlend > 0.55;
       const isCenteredAdsPose = activePoseKey === 'ads';
-      const isForwardPose = activePoseKey === 'hip' || (activePoseKey === 'ads' && !isSniperScoped);
+      const isUserHipPose =
+        activePoseKey === 'hip' && Boolean(atlas.userHipWeapons[activeWeapon]);
+      const isForwardPose =
+        !isUserHipPose && (activePoseKey === 'hip' || (activePoseKey === 'ads' && !isSniperScoped));
 
-      // Motion & micro-animations on top of the real photo frames!
+      // Subtle figure-8 sway & bounce synced directly to footstep phase (headBobPhase = n * PI on every step!)
       const walkAmt = speedMs > 0.35 && py <= 0.05 ? Math.min(1, speedMs / 4.2) : 0;
-      const bobScale = (1 - ease * 0.78) * (1 + sprintBlend * 0.75);
+      const stepBobAmp = (1 - ease * 0.78);
+      const stepX =
+        walkAmt * Math.sin(headBobPhase) * (6.5 + sprintBlend * 8.5) * stepBobAmp;
+      const stepY =
+        walkAmt * Math.pow(Math.abs(Math.cos(headBobPhase)), 1.4) * (5 + sprintBlend * 7.5) * stepBobAmp;
+      const stepRoll =
+        walkAmt * Math.sin(headBobPhase) * (0.005 + sprintBlend * 0.013) * stepBobAmp;
       const moveBobX =
-        walkAmt * Math.cos(headBobPhase) * 14 * bobScale +
-        Math.sin(elapsedSec * 1.45) * 2.4 * (1 - ease * 0.6) +
-        turnSwayX * (isCenteredAdsPose ? 0.25 : 0.85);
+        stepX +
+        Math.sin(elapsedSec * 1.45) * 1.8 * (1 - ease * 0.6) +
+        turnSwayX * (isCenteredAdsPose ? 0.25 : 0.65);
       const moveBobY =
-        walkAmt * Math.abs(Math.sin(headBobPhase)) * 11 * bobScale +
-        Math.cos(elapsedSec * 1.45) * 2.0 * (1 - ease * 0.6) +
-        landDipY * 18 +
-        turnSwayY * (isCenteredAdsPose ? 0.25 : 0.85);
+        stepY +
+        Math.cos(elapsedSec * 1.45) * 1.5 * (1 - ease * 0.6) +
+        landDipY * 14 +
+        turnSwayY * (isCenteredAdsPose ? 0.25 : 0.65);
 
       const equipEase = 1 - Math.pow(1 - equipProgress, 3);
       const equipDropY = (1 - equipEase) * viewH * 0.38;
@@ -3195,24 +3360,24 @@ export function createDoomEngine2D(
       const grenDipY = isThrowingGrenade ? Math.sin((grenadeThrowTimer / 0.45) * Math.PI) * viewH * 0.35 : 0;
       const kickPx = recoilKick * spec.recoilKickPx * (isCenteredAdsPose ? 0.5 : 0.9);
 
-      // Subtle motion pulses synced to each real reload/bolt/inspect photo frame!
+      // Smooth micro-animations anchored so full forearms never leave the bottom edge!
       let poseDipY = 0;
       let poseRot = 0;
       if (isReloading) {
         const f = 1 - Math.max(0, reloadTimer) / spec.reloadSec;
         if (activePoseKey === 'magOut') {
-          poseDipY = Math.sin((f / 0.44) * Math.PI) * 22;
-          poseRot = -0.06;
+          poseDipY = Math.sin((f / 0.44) * Math.PI) * 14;
+          poseRot = -0.024 * Math.sin((f / 0.44) * Math.PI);
         } else if (activePoseKey === 'magIn') {
-          poseDipY = (1 - (f - 0.44) / 0.34) * 18;
-          poseRot = 0.03;
+          poseDipY = (1 - (f - 0.44) / 0.34) * 12;
+          poseRot = 0.018 * (1 - (f - 0.44) / 0.34);
         } else {
-          poseDipY = Math.sin(((f - 0.78) / 0.22) * Math.PI) * 16;
-          poseRot = -0.04;
+          poseDipY = Math.sin(((f - 0.78) / 0.22) * Math.PI) * 10;
+          poseRot = -0.016 * Math.sin(((f - 0.78) / 0.22) * Math.PI);
         }
       } else if (boltCycleTimer > 0) {
         const dur = activeWeapon === 'sniper' ? 0.68 : 0.48;
-        poseDipY = Math.sin((1 - boltCycleTimer / dur) * Math.PI) * 20;
+        poseDipY = Math.sin((1 - boltCycleTimer / dur) * Math.PI) * 12;
       }
 
       if (vmCanvas) {
@@ -3225,6 +3390,8 @@ export function createDoomEngine2D(
         let baseX = 0;
         let baseY = 0;
 
+        const rightFrac = atlas.hipRightEdgeFrac[activeWeapon] ?? 0.999;
+
         if (isSniperScoped) {
           // Exact 3-col middle panel scope tube locked dead-center on (cx, cy)
           drawH = viewH * 2.55;
@@ -3233,16 +3400,36 @@ export function createDoomEngine2D(
           const swayScopeY = Math.cos(elapsedSec * 1.1) * 2.5 - recoilKick * 8;
           baseX = cx - drawW * adsAnchor.x + swayScopeX;
           baseY = cy - drawH * adsAnchor.y + swayScopeY;
+        } else if (isUserHipPose) {
+          // Classic low bottom-right FPS hold using the crisp 16:9 transparent weapon images
+          if (isLandscape) {
+            drawH = viewH * (activeWeapon === 'ak' ? 1.04 : activeWeapon === 'sniper' ? 0.96 : 0.94);
+            drawW = drawH * ratio;
+          } else {
+            drawW =
+              activeWeapon === 'ak'
+                ? viewW * 1.48
+                : activeWeapon === 'sniper'
+                  ? viewW * 1.24
+                  : viewW * 1.18;
+            drawH = drawW / ratio;
+          }
+          const rightPad = isLandscape ? 28 : 18;
+          const botPad = isLandscape ? 24 : 18;
+          // Gentle rise as player begins pressing ADS (before swapping to centered sight at 0.32)
+          const adsLiftY = (adsBlend / 0.32) * Math.min(28, viewH * 0.04);
+          baseX = viewW + rightPad - drawW * rightFrac;
+          baseY = viewH + botPad - drawH - adsLiftY;
         } else if (isForwardPose) {
           // Smooth dead-center vertical lift from straight-forward hipfire -> exact ADS sight lock!
           const hipScale =
             activeWeapon === 'ak'
               ? 1.05
               : activeWeapon === 'glock'
-                ? 0.92
+                ? 0.96
                 : activeWeapon === 'sniper'
-                  ? 1.00
-                  : 0.98;
+                  ? 1.02
+                  : 1.00;
           const adsScale =
             activeWeapon === 'ak'
               ? 1.48
@@ -3274,32 +3461,38 @@ export function createDoomEngine2D(
           drawH = hipH + (adsH - hipH) * ease;
           baseX = hipX + (adsX - hipX) * ease;
           baseY = hipY + (adsY - hipY) * ease;
-        } else if (
-          activePoseKey === 'magOut' ||
-          activePoseKey === 'magIn' ||
-          activePoseKey === 'bolt' ||
-          activePoseKey === 'inspectL' ||
-          activePoseKey === 'inspectR'
-        ) {
-          drawH = viewH * (activePoseKey === 'inspectL' || activePoseKey === 'inspectR' ? 0.76 : 0.80);
-          drawW = drawH * ratio;
-          baseX = cx - drawW * 0.5;
-          baseY = viewH - drawH * 0.90;
         } else {
-          // Sprint tactical carry centered low-ready
-          drawH = viewH * 0.76;
+          // Natural unstretched reload/bolt framing anchored solidly to bottom border
+          const isRightEdgeStock =
+            activeWeapon !== 'glock' && activePoseKey !== 'bolt';
+          drawH = viewH * (isLandscape ? 1.06 : 0.98);
           drawW = drawH * ratio;
-          baseX = cx - drawW * 0.48;
-          baseY = viewH - drawH * 0.78;
+          baseX = isRightEdgeStock
+            ? cx - drawW * 0.5 + viewW * (isLandscape ? 0.02 : 0.03)
+            : cx - drawW * 0.5;
+          baseY = viewH - drawH * (isLandscape ? 0.96 : 0.94);
         }
 
         const swayMult = isSniperScoped ? 0 : 1 - ease * 0.72;
-        baseX += moveBobX * swayMult + leanValue * -20 * swayMult;
+        baseX += moveBobX * swayMult + leanValue * -12 * swayMult;
         baseY += (isSniperScoped ? 0 : moveBobY) + kickPx + equipDropY + poseDipY + grenDipY;
 
-        // Rising barrel smoke wisps straight above the centered muzzle tip
-        if (barrelSmokeTimer > 0 && !isSniperScoped && isForwardPose) {
-          const anchor = atlas.weaponMuzzleAnchor[activeWeapon];
+        // Guarantee NO missing edge piece on bottom (all weapons) or right (user hipfire weapons) while bobbing/sprinting!
+        if (!isSniperScoped && equipProgress >= 0.99 && !isThrowingGrenade) {
+          const minBottom = viewH + 10;
+          if (baseY + drawH < minBottom) {
+            baseY = minBottom - drawH;
+          }
+          if (isUserHipPose && baseX + drawW * rightFrac < viewW + 8) {
+            baseX = viewW + 8 - drawW * rightFrac;
+          }
+        }
+
+        // Rising barrel smoke wisps straight above the muzzle tip
+        if (barrelSmokeTimer > 0 && !isSniperScoped && (isForwardPose || isUserHipPose)) {
+          const anchor = isUserHipPose
+            ? atlas.hipMuzzleAnchor[activeWeapon]
+            : atlas.weaponMuzzleAnchor[activeWeapon];
           const smX = baseX + drawW * anchor.x;
           const smY = baseY + drawH * anchor.y;
           const count = Math.min(3, Math.ceil(barrelSmokeTimer));
@@ -3318,14 +3511,16 @@ export function createDoomEngine2D(
           }
         }
 
-        // Real photographed muzzle flash burst dead-center behind barrel tip!
+        // Real photographed muzzle flash burst behind barrel tip!
         if (muzzleLightTimer > 0 && !isSniperScoped) {
-          const anchor = isForwardPose
-            ? atlas.weaponMuzzleAnchor[activeWeapon]
-            : { x: 0.5, y: 0.24 };
+          const anchor = isUserHipPose
+            ? atlas.hipMuzzleAnchor[activeWeapon]
+            : isForwardPose
+              ? atlas.weaponMuzzleAnchor[activeWeapon]
+              : { x: 0.5, y: 0.24 };
           const mx = baseX + drawW * anchor.x;
           const my = baseY + drawH * anchor.y;
-          const fr = Math.max(46, drawH * (activeWeapon === 'shotgun' ? 0.34 : 0.24));
+          const fr = Math.max(46, drawH * (activeWeapon === 'shotgun' ? 0.34 : 0.22));
           ctx.save();
           ctx.translate(mx, my);
           ctx.rotate(muzzleFlashSeed);
@@ -3341,8 +3536,17 @@ export function createDoomEngine2D(
           ctx.restore();
         }
 
-        const pivotX = isForwardPose || isSniperScoped ? baseX + drawW * adsAnchor.x : baseX + drawW * 0.5;
-        const pivotY = isForwardPose || isSniperScoped ? baseY + drawH * adsAnchor.y : baseY + drawH * 0.5;
+        // Shoulder pivot keeps sleeves anchored firmly in the corner during step sway/recoil/equip tilt!
+        const pivotX = isUserHipPose
+          ? baseX + drawW * rightFrac
+          : isForwardPose || isSniperScoped
+            ? baseX + drawW * adsAnchor.x
+            : cx;
+        const pivotY = isUserHipPose
+          ? baseY + drawH
+          : isForwardPose || isSniperScoped
+            ? baseY + drawH * adsAnchor.y
+            : viewH + 18;
 
         // Dark outer scope vignette sealed tightly around the real photographed M24 Sniper lens circle!
         if (isSniperScoped) {
@@ -3359,17 +3563,25 @@ export function createDoomEngine2D(
         ctx.save();
         ctx.translate(pivotX, pivotY);
         ctx.rotate(
-          (isSniperScoped ? 0 : leanValue * 0.05 * (1 - ease * 0.5)) +
+          (isSniperScoped ? 0 : leanValue * 0.035 * (1 - ease * 0.5)) +
+            (isSniperScoped ? 0 : stepRoll) +
             equipRot +
             poseRot +
-            recoilKick * (isSniperScoped ? 0.01 : 0.022) * recoilRollDir
+            recoilKick * (isSniperScoped ? 0.01 : 0.02) * recoilRollDir
         );
-        ctx.drawImage(
+
+        const curOffX = -(pivotX - baseX);
+        const curOffY = -(pivotY - baseY);
+
+        // 100% solid opaque unstretched weapon frame (zero flicker, zero side stretching!)
+        drawWeaponOpaque(
+          ctx,
           vmCanvas,
-          -(pivotX - baseX),
-          -(pivotY - baseY),
+          curOffX,
+          curOffY,
           drawW,
-          drawH
+          drawH,
+          viewH
         );
         // Crisp glowing dot glued dead-center inside the REAL see-through holographic glass (AK) or scope crosshair (Sniper)!
         if (isCenteredAdsPose && !isReloading) {

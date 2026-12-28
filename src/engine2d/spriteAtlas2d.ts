@@ -22,9 +22,22 @@ export const FORWARD_AK_URL = '/src/assets/images/ak74_green_forward_17984780241
 export const FORWARD_GLOCK_URL = '/src/assets/images/glock19_fps_forward_1798477995055.jpg';
 export const FORWARD_SNIPER_URL = '/src/assets/images/sniper_fps_forward_1798477995322.jpg';
 export const FORWARD_SHOTGUN_URL = '/src/assets/images/shotgun_fps_forward_1798477997657.jpg';
+export const RELOAD_AK_URL = '/src/assets/images/ak74_fps_reload_sheet_1798479678256.jpg';
+export const RELOAD_GLOCK_URL = '/src/assets/images/glock19_fps_reload_sheet_1798479679658.jpg';
+export const RELOAD_SNIPER_URL = '/src/assets/images/sniper_fps_reload_v2_1798479704472.jpg';
+export const RELOAD_SHOTGUN_URL = '/src/assets/images/shotgun_fps_reload_v2_1798479704384.jpg';
+export const SMOOTH_AK_URL = '/src/assets/images/ak74_smooth_8frame_sheet_1798480171248.jpg';
+export const SMOOTH_GLOCK_URL = '/src/assets/images/glock19_smooth_8frame_sheet_1798480176461.jpg';
+export const SMOOTH_SNIPER_URL = '/src/assets/images/sniper_smooth_8frame_sheet_1798480197513.jpg';
+export const SMOOTH_SHOTGUN_URL = '/src/assets/images/shotgun_smooth_8frame_sheet_1798480198659.jpg';
+export const SOLDIER_360_URL = '/src/assets/images/soldier_360_8angle_sheet_1798480174077.jpg';
+export const SOLDIER_WALK_URL = '/src/assets/images/soldier_walk_8frame_sheet_1798480174071.jpg';
 export const ATLAS_TEXTURES_URL = '/src/assets/images/trench_textures_atlas_1798476790723.jpg';
 export const ATLAS_WORLD_V2_URL = '/src/assets/images/trench_world_atlas_v2_1798478744884.jpg';
 export const SKY_PANORAMA_URL = '/src/assets/images/trench_sky_panorama_1798476791381.jpg';
+export const USER_HIP_AK_URL = '/assets/aistudio/file_000000000d40920e99f7899cc28d2154_29ed414b.png';
+export const USER_HIP_GLOCK_URL = '/assets/aistudio/file_00000000ee6c920e8e5bc19509dee4b3_a420a4e2.png';
+export const USER_HIP_SNIPER_URL = '/assets/aistudio/file_000000000f94920e865fc04e04f6233b_e4c55d71.png';
 export const MENU_DESK_IMAGE_URL = '/src/assets/images/tactical_menu_desk_1798476792669.jpg';
 
 export type CharacterPoseKey =
@@ -153,8 +166,20 @@ export interface DoomSpriteAtlas2D {
   soldierDeath: DeathSequenceSet | null;
   allyDeath: DeathSequenceSet | null;
   zombieDeath: DeathSequenceSet | null;
+  soldierTurntable: ProcessedSprite[] | null;
+  allyTurntable: ProcessedSprite[] | null;
+  soldierWalkLoop: { right: ProcessedSprite[]; left: ProcessedSprite[] } | null;
+  allyWalkLoop: { right: ProcessedSprite[]; left: ProcessedSprite[] } | null;
   weaponViewmodels: Record<WeaponId, HTMLCanvasElement | null>;
   weaponPoses: Record<WeaponId, WeaponPoseSet | null>;
+  weaponReloadSeq: Record<WeaponId, ProcessedSprite[]>;
+  weaponReloadWide: Record<
+    WeaponId,
+    { magOut: ProcessedSprite; magIn: ProcessedSprite; bolt: ProcessedSprite } | null
+  >;
+  userHipWeapons: Partial<Record<WeaponId, boolean>>;
+  hipRightEdgeFrac: Record<WeaponId, number>;
+  hipMuzzleAnchor: Record<WeaponId, { x: number; y: number }>;
   propsFx: PropsFxSpriteSet | null;
   envProps: EnvPropsV2Set | null;
   envFx: EnvFxSet | null;
@@ -173,6 +198,103 @@ function createCanvas(w: number, h: number): HTMLCanvasElement {
 }
 
 /**
+ * Loads an already-transparent RGBA PNG directly downscaled to targetH without altering alpha.
+ */
+function loadDirectAlphaSprite(img: HTMLImageElement, targetH: number): ProcessedSprite {
+  const sh = Math.max(1, img.naturalHeight);
+  const sw = Math.max(1, img.naturalWidth);
+  const scale = targetH / sh;
+  const rw = Math.max(16, Math.round(sw * scale));
+  const rh = Math.max(16, Math.round(sh * scale));
+  const work = createCanvas(rw, rh);
+  const ctx = work.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(img, 0, 0, sw, sh, 0, 0, rw, rh);
+  }
+  return { canvas: work, w: rw, h: rh, aspect: rw / rh, heightScale: 1 };
+}
+
+/**
+ * Flood-fill removes pure #000000 exterior background connected to image borders while keeping
+ * interior black gloves, optics, and gun steel 100% solid opaque with clean edge smoothing.
+ */
+function cutBlackBorderFloodFill(img: HTMLImageElement, targetH: number): ProcessedSprite {
+  const sh = Math.max(1, img.naturalHeight);
+  const sw = Math.max(1, img.naturalWidth);
+  const scale = targetH / sh;
+  const rw = Math.max(16, Math.round(sw * scale));
+  const rh = Math.max(16, Math.round(sh * scale));
+  const work = createCanvas(rw, rh);
+  const ctx = work.getContext('2d');
+  if (!ctx) {
+    return { canvas: work, w: rw, h: rh, aspect: rw / rh, heightScale: 1 };
+  }
+  ctx.drawImage(img, 0, 0, sw, sh, 0, 0, rw, rh);
+  try {
+    const imgData = ctx.getImageData(0, 0, rw, rh);
+    const data = imgData.data;
+    const total = rw * rh;
+    const removed = new Uint8Array(total);
+    const stack = new Int32Array(total);
+    let sp = 0;
+
+    const trySeed = (idx: number) => {
+      if (removed[idx]) return;
+      const o = idx * 4;
+      const mx = Math.max(data[o], data[o + 1], data[o + 2]);
+      if (mx <= 12) {
+        removed[idx] = 1;
+        stack[sp++] = idx;
+      }
+    };
+
+    for (let x = 0; x < rw; x++) {
+      trySeed(x);
+      trySeed((rh - 1) * rw + x);
+    }
+    for (let y = 0; y < rh; y++) {
+      trySeed(y * rw);
+      trySeed(y * rw + (rw - 1));
+    }
+
+    while (sp > 0) {
+      const cur = stack[--sp];
+      const cx = cur % rw;
+      const cy = (cur - cx) / rw;
+      if (cx > 0) trySeed(cur - 1);
+      if (cx + 1 < rw) trySeed(cur + 1);
+      if (cy > 0) trySeed(cur - rw);
+      if (cy + 1 < rh) trySeed(cur + rw);
+    }
+
+    for (let idx = 0; idx < total; idx++) {
+      const o = idx * 4;
+      if (removed[idx]) {
+        data[o + 3] = 0;
+      } else {
+        const cx = idx % rw;
+        const cy = (idx - cx) / rw;
+        const touchesBg =
+          (cx > 0 && removed[idx - 1]) ||
+          (cx + 1 < rw && removed[idx + 1]) ||
+          (cy > 0 && removed[idx - rw]) ||
+          (cy + 1 < rh && removed[idx + rw]);
+        if (touchesBg) {
+          const mx = Math.max(data[o], data[o + 1], data[o + 2]);
+          if (mx <= 26) {
+            data[o + 3] = Math.max(0, Math.min(255, Math.round((mx / 26) * 255)));
+          }
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Ignore tainted canvas
+  }
+  return { canvas: work, w: rw, h: rh, aspect: rw / rh, heightScale: 1 };
+}
+
+/**
  * Removes pure #00FF00 chroma green with green-despill so dark olive gear stays natural
  * without neon fringes. Runs once at boot on downscaled offscreen canvases (super low RAM).
  */
@@ -187,6 +309,7 @@ function cutChromaGreenCell(
     mirror?: boolean;
     tint?: 'ally' | 'zombieBrute' | 'zombieRunner';
     trimTight?: boolean;
+    keepLargestComponent?: boolean;
   }
 ): ProcessedSprite {
   const scale = targetH / Math.max(1, sh);
@@ -266,6 +389,94 @@ function cutChromaGreenCell(
     }
   }
 
+  // Strip disconnected floating fragments (e.g. a neighbor cell's boot tip peeking above a helmet!)
+  if (options?.keepLargestComponent) {
+    const total = rawW * rawH;
+    const visited = new Uint8Array(total);
+    const stack = new Int32Array(total);
+    let bestStart = -1;
+    let bestCount = 0;
+
+    for (let idx = 0; idx < total; idx++) {
+      if (visited[idx] || data[idx * 4 + 3] <= 24) continue;
+      let sp = 0;
+      let count = 0;
+      stack[sp++] = idx;
+      visited[idx] = 1;
+      while (sp > 0) {
+        const cur = stack[--sp];
+        count++;
+        const cx = cur % rawW;
+        const cy = (cur - cx) / rawW;
+        if (cx > 0) {
+          const n = cur - 1;
+          if (!visited[n] && data[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; }
+        }
+        if (cx + 1 < rawW) {
+          const n = cur + 1;
+          if (!visited[n] && data[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; }
+        }
+        if (cy > 0) {
+          const n = cur - rawW;
+          if (!visited[n] && data[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; }
+        }
+        if (cy + 1 < rawH) {
+          const n = cur + rawW;
+          if (!visited[n] && data[n * 4 + 3] > 24) { visited[n] = 1; stack[sp++] = n; }
+        }
+      }
+      if (count > bestCount) {
+        bestCount = count;
+        bestStart = idx;
+      }
+    }
+
+    if (bestStart >= 0) {
+      const keep = new Uint8Array(total);
+      let sp = 0;
+      stack[sp++] = bestStart;
+      keep[bestStart] = 1;
+      while (sp > 0) {
+        const cur = stack[--sp];
+        const cx = cur % rawW;
+        const cy = (cur - cx) / rawW;
+        if (cx > 0) {
+          const n = cur - 1;
+          if (!keep[n] && data[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; }
+        }
+        if (cx + 1 < rawW) {
+          const n = cur + 1;
+          if (!keep[n] && data[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; }
+        }
+        if (cy > 0) {
+          const n = cur - rawW;
+          if (!keep[n] && data[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; }
+        }
+        if (cy + 1 < rawH) {
+          const n = cur + rawW;
+          if (!keep[n] && data[n * 4 + 3] > 24) { keep[n] = 1; stack[sp++] = n; }
+        }
+      }
+      // Recompute tight bounding box strictly over main connected body
+      minX = rawW;
+      minY = rawH;
+      maxX = 0;
+      maxY = 0;
+      for (let idx = 0; idx < total; idx++) {
+        if (!keep[idx]) {
+          data[idx * 4 + 3] = 0;
+        } else if (data[idx * 4 + 3] > 28) {
+          const px = idx % rawW;
+          const py = (idx - px) / rawW;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+    }
+  }
+
   ctx.putImageData(imgData, 0, 0);
 
   if (options?.trimTight !== false && maxX > minX + 4 && maxY > minY + 4) {
@@ -307,7 +518,8 @@ function sliceCharacterSheet(
     col: number,
     row: number,
     mirror: boolean,
-    heightScale: number
+    heightScale: number,
+    keepLargest = true
   ): ProcessedSprite => {
     const padX = cw * 0.02;
     const padY = ch * 0.02;
@@ -318,7 +530,7 @@ function sliceCharacterSheet(
       cw - padX * 2,
       ch - padY * 2,
       targetH,
-      { mirror, tint, trimTight: true }
+      { mirror, tint, trimTight: true, keepLargestComponent: keepLargest }
     );
     sp.heightScale = heightScale;
     return sp;
@@ -337,8 +549,8 @@ function sliceCharacterSheet(
     proneRight: mk(1, 1, false, 0.38),
     proneLeft: mk(1, 1, true, 0.38),
     hit: mk(2, 1, false, 0.96),
-    deadRight: mk(3, 1, false, 0.28),
-    deadLeft: mk(3, 1, true, 0.28),
+    deadRight: mk(3, 1, false, 0.28, false),
+    deadLeft: mk(3, 1, true, 0.28, false),
   };
 
   const hitFlash = {} as Record<CharacterPoseKey, HTMLCanvasElement>;
@@ -558,6 +770,166 @@ function sliceWeaponPoseSheet(
     bolt: mk(2, 1, false),
     sprint: mk(3, 1, false),
   };
+}
+
+/**
+ * Slices a crisp 2x2 true-first-person reload sheet with FULL sleeves/forearms.
+ * Leaves trimTight=false so arms ALWAYS remain anchored flush to the bottom/side edges
+ * with consistent weapon proportions and zero floating wrists!
+ */
+function sliceWeaponReload2x2Sheet(
+  img: HTMLImageElement,
+  weaponId: WeaponId,
+  targetH: number
+): Pick<WeaponPoseSet, 'magOut' | 'magIn' | 'bolt' | 'sprint' | 'inspectL' | 'inspectR'> {
+  const cw = img.naturalWidth * 0.5;
+  const ch = img.naturalHeight * 0.5;
+  // Tiny trim strictly to exclude the thin divider border between cells
+  const padX = Math.max(4, Math.round(cw * 0.012));
+  const padY = Math.max(4, Math.round(ch * 0.014));
+
+  const mk = (col: number, row: number, mirror = false): ProcessedSprite =>
+    cutChromaGreenCell(
+      img,
+      col * cw + padX,
+      row * ch + padY,
+      Math.max(16, cw - padX * 2),
+      Math.max(16, ch - padY * 2),
+      targetH,
+      { mirror, trimTight: false }
+    );
+
+  const magOut = mk(0, 0, false);
+  const magIn = mk(1, 0, false);
+  const bolt = mk(0, 1, false);
+  // Mirror shotgun low-ready so stock stays on player's right shoulder matching all other weapons
+  const sprint = mk(1, 1, weaponId === 'shotgun');
+
+  return {
+    magOut,
+    magIn,
+    bolt,
+    sprint,
+    inspectL: sprint,
+    inspectR: magIn,
+  };
+}
+
+/**
+ * Slices an 8-frame (4x2) smooth video-like first-person reload strip.
+ * Keeps trimTight=false so arms stay locked flush to bottom screen edges across every frame.
+ */
+function sliceWeaponSmooth8Sheet(
+  img: HTMLImageElement,
+  targetH: number,
+  overrideFrame6?: ProcessedSprite | null
+): ProcessedSprite[] {
+  const cw = img.naturalWidth * 0.25;
+  const ch = img.naturalHeight * 0.5;
+  const padX = Math.max(3, Math.round(cw * 0.014));
+  const padY = Math.max(3, Math.round(ch * 0.016));
+  const frames: ProcessedSprite[] = [];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      const idx = row * 4 + col;
+      if (idx === 6 && overrideFrame6) {
+        frames.push(overrideFrame6);
+      } else {
+        frames.push(
+          cutChromaGreenCell(
+            img,
+            col * cw + padX,
+            row * ch + padY,
+            Math.max(16, cw - padX * 2),
+            Math.max(16, ch - padY * 2),
+            targetH,
+            { trimTight: false }
+          )
+        );
+      }
+    }
+  }
+  return frames;
+}
+
+/**
+ * True 8-angle 360-degree planted-feet turntable (0, 45, 90, 135, 180, 225, 270, 315 deg).
+ */
+function sliceSoldier360Turntable(
+  img: HTMLImageElement,
+  targetH: number,
+  tint?: 'ally'
+): ProcessedSprite[] {
+  const cw = img.naturalWidth * 0.25;
+  const ch = img.naturalHeight * 0.5;
+  const padX = Math.max(4, Math.round(cw * 0.02));
+  const padY = Math.max(6, Math.round(ch * 0.032));
+  const mk = (col: number, row: number, mirror = false): ProcessedSprite =>
+    cutChromaGreenCell(
+      img,
+      col * cw + padX,
+      row === 0 ? Math.max(0, 4) : ch + padY,
+      Math.max(16, cw - padX * 2),
+      row === 0 ? Math.max(16, ch - 6) : Math.max(16, ch - padY - 4),
+      targetH,
+      { mirror, tint, trimTight: true, keepLargestComponent: true }
+    );
+  // Ordered cleanly clockwise from 0° front -> 45° front-R -> 90° R -> 135° back-R -> 180° back -> 225° back-L -> 270° L -> 315° front-L
+  return [
+    mk(0, 0, false), // 0° front
+    mk(3, 1, true),  // 45° front-right 3/4 (clean planted feet)
+    mk(1, 0, false), // 90° pure right side (planted feet)
+    mk(1, 1, true),  // 135° back-right 3/4
+    mk(0, 1, false), // 180° pure back
+    mk(1, 1, false), // 225° back-left 3/4
+    mk(2, 1, false), // 270° pure left side (planted feet)
+    mk(3, 1, false), // 315° front-left 3/4
+  ];
+}
+
+/**
+ * 6-frame seamless sequential walk-cycle loop extracted from clean single-soldier frames.
+ */
+function sliceSoldierWalkLoop(
+  img: HTMLImageElement,
+  targetH: number,
+  tint?: 'ally'
+): { right: ProcessedSprite[]; left: ProcessedSprite[] } {
+  const cw = img.naturalWidth * 0.25;
+  const ch = img.naturalHeight * 0.5;
+  const padX = Math.max(3, Math.round(cw * 0.018));
+  const padY = Math.max(5, Math.round(ch * 0.028));
+  const coords: Array<[number, number]> = [
+    [0, 0], // contact A
+    [1, 0], // down A
+    [2, 0], // passing A
+    [3, 0], // high A
+    [2, 1], // passing B
+    [3, 1], // high B
+  ];
+  const right = coords.map(([c, r]) =>
+    cutChromaGreenCell(
+      img,
+      c * cw + padX,
+      r * ch + padY,
+      Math.max(16, cw - padX * 2),
+      Math.max(16, ch - padY * 2),
+      targetH,
+      { mirror: false, tint, trimTight: true, keepLargestComponent: true }
+    )
+  );
+  const left = coords.map(([c, r]) =>
+    cutChromaGreenCell(
+      img,
+      c * cw + padX,
+      r * ch + padY,
+      Math.max(16, cw - padX * 2),
+      Math.max(16, ch - padY * 2),
+      targetH,
+      { mirror: true, tint, trimTight: true, keepLargestComponent: true }
+    )
+  );
+  return { right, left };
 }
 
 function slicePropsFxSheet(
@@ -814,8 +1186,22 @@ export function createInitialSpriteAtlas(): DoomSpriteAtlas2D {
     soldierDeath: null,
     allyDeath: null,
     zombieDeath: null,
+    soldierTurntable: null,
+    allyTurntable: null,
+    soldierWalkLoop: null,
+    allyWalkLoop: null,
     weaponViewmodels: { ak: null, glock: null, sniper: null, shotgun: null },
     weaponPoses: { ak: null, glock: null, sniper: null, shotgun: null },
+    weaponReloadSeq: { ak: [], glock: [], sniper: [], shotgun: [] },
+    weaponReloadWide: { ak: null, glock: null, sniper: null, shotgun: null },
+    userHipWeapons: {},
+    hipRightEdgeFrac: { ak: 0.891, glock: 0.999, sniper: 0.999, shotgun: 0.5 },
+    hipMuzzleAnchor: {
+      ak: { x: 0.503, y: 0.422 },
+      glock: { x: 0.562, y: 0.405 },
+      sniper: { x: 0.502, y: 0.415 },
+      shotgun: { x: 0.498, y: 0.254 },
+    },
     propsFx: null,
     envProps: null,
     envFx: null,
@@ -932,10 +1318,7 @@ export async function loadDoomSpriteAtlas(
 
   const batch2 = await streamer.loadBatch([
     SHEET_WEAPONS_URL,
-    SHEET_AK_POSES_URL,
-    SHEET_GLOCK_POSES_URL,
     SHEET_SNIPER_POSES_URL,
-    SHEET_SHOTGUN_POSES_URL,
     SHEET_PROPS_FX_URL,
     SHEET_PROPS_V2_URL,
     SHEET_FX_ENV_URL,
@@ -943,13 +1326,23 @@ export async function loadDoomSpriteAtlas(
     FORWARD_GLOCK_URL,
     FORWARD_SNIPER_URL,
     FORWARD_SHOTGUN_URL,
+    RELOAD_AK_URL,
+    RELOAD_GLOCK_URL,
+    RELOAD_SNIPER_URL,
+    RELOAD_SHOTGUN_URL,
+    SMOOTH_AK_URL,
+    SMOOTH_GLOCK_URL,
+    SMOOTH_SNIPER_URL,
+    SMOOTH_SHOTGUN_URL,
+    SOLDIER_360_URL,
+    SOLDIER_WALK_URL,
+    USER_HIP_AK_URL,
+    USER_HIP_GLOCK_URL,
+    USER_HIP_SNIPER_URL,
   ]);
   const [
     weaponImg,
-    akPoseImg,
-    glockPoseImg,
     sniperPoseImg,
-    shotgunPoseImg,
     propsFxImg,
     propsV2Img,
     fxEnvImg,
@@ -957,54 +1350,96 @@ export async function loadDoomSpriteAtlas(
     fwdGlockImg,
     fwdSniperImg,
     fwdShotgunImg,
+    relAkImg,
+    relGlockImg,
+    relSniperImg,
+    relShotgunImg,
+    smoothAkImg,
+    smoothGlockImg,
+    smoothSniperImg,
+    smoothShotgunImg,
+    soldier360Img,
+    soldierWalkImg,
+    userHipAkImg,
+    userHipGlockImg,
+    userHipSniperImg,
   ] = batch2;
 
   if (weaponImg) {
     atlas.weaponViewmodels = sliceWeaponViewmodels(weaponImg, poseWeaponH);
   }
 
-  if (akPoseImg || glockPoseImg || sniperPoseImg || shotgunPoseImg) {
-    onProgress?.(84, 'Recortando miras frontais, recargas e ferrolhos...');
-    if (akPoseImg) {
-      atlas.weaponPoses.ak = sliceWeaponPoseSheet(akPoseImg, 'ak', poseWeaponH);
-      atlas.weaponViewmodels.ak = atlas.weaponPoses.ak.hip.canvas;
-    }
-    if (glockPoseImg) {
-      atlas.weaponPoses.glock = sliceWeaponPoseSheet(glockPoseImg, 'glock', poseWeaponH);
-      atlas.weaponViewmodels.glock = atlas.weaponPoses.glock.hip.canvas;
-    }
-    if (sniperPoseImg) {
-      atlas.weaponPoses.sniper = sliceWeaponPoseSheet(sniperPoseImg, 'sniper', poseWeaponH);
-      atlas.weaponViewmodels.sniper = atlas.weaponPoses.sniper.hip.canvas;
-    }
-    if (shotgunPoseImg) {
-      atlas.weaponPoses.shotgun = sliceWeaponPoseSheet(shotgunPoseImg, 'shotgun', poseWeaponH);
-      atlas.weaponViewmodels.shotgun = atlas.weaponPoses.shotgun.hip.canvas;
-    }
+  onProgress?.(84, 'Recortando sequências de 8 frames, 360° e braços completos...');
+
+  // True 360-degree 8-angle turntable + 6-frame continuous walk loop for soldiers & allies
+  if (soldier360Img) {
+    atlas.soldierTurntable = sliceSoldier360Turntable(soldier360Img, charH);
+    atlas.allyTurntable = sliceSoldier360Turntable(soldier360Img, charH, 'ally');
+  }
+  if (soldierWalkImg) {
+    atlas.soldierWalkLoop = sliceSoldierWalkLoop(soldierWalkImg, charH);
+    atlas.allyWalkLoop = sliceSoldierWalkLoop(soldierWalkImg, charH, 'ally');
   }
 
-  // Override hip/ADS poses with crisp straight-forward centered first-person sprites (un-trimmed for exact sight anchor lock)
-  const applyForwardSprite = (
+  // Keep sniper scoped ADS overlay from the crisp 3-col middle scope panel
+  if (sniperPoseImg) {
+    atlas.weaponPoses.sniper = sliceWeaponPoseSheet(sniperPoseImg, 'sniper', poseWeaponH);
+  }
+
+  // Build every weapon's pose set: new 16:9 classic FPS hipfire PNGs for AK/Glock/Sniper + centered ADS sights
+  const applyFpsWeaponPack = (
     id: WeaponId,
-    img: HTMLImageElement | null,
-    replaceAds: boolean
+    fwdImg: HTMLImageElement | null,
+    relImg: HTMLImageElement | null,
+    smoothImg: HTMLImageElement | null,
+    replaceAds: boolean,
+    userHipSp: ProcessedSprite | null
   ): void => {
-    if (!img) return;
-    const sp = cutChromaGreenCell(img, 0, 0, img.naturalWidth, img.naturalHeight, fwdWeaponH, {
-      trimTight: false,
-    });
-    if (atlas.weaponPoses[id]) {
-      atlas.weaponPoses[id]!.hip = sp;
-      if (replaceAds) {
-        atlas.weaponPoses[id]!.ads = sp;
-      }
+    const fwdSp = fwdImg
+      ? cutChromaGreenCell(fwdImg, 0, 0, fwdImg.naturalWidth, fwdImg.naturalHeight, fwdWeaponH, {
+          trimTight: false,
+        })
+      : atlas.weaponPoses[id]?.hip ?? null;
+
+    const rel = relImg ? sliceWeaponReload2x2Sheet(relImg, id, fwdWeaponH) : null;
+    const prev = atlas.weaponPoses[id];
+
+    // Smooth 8-frame video-like reload strip (substitute clean single-rifle bolt on sniper frame 6)
+    const seq = smoothImg
+      ? sliceWeaponSmooth8Sheet(smoothImg, fwdWeaponH, id === 'sniper' ? rel?.bolt ?? null : null)
+      : [];
+    atlas.weaponReloadSeq[id] = seq;
+    atlas.weaponReloadWide[id] = rel
+      ? { magOut: rel.magOut, magIn: rel.magIn, bolt: rel.bolt }
+      : null;
+
+    const hipSp = userHipSp ?? fwdSp;
+    if (userHipSp) {
+      atlas.userHipWeapons[id] = true;
     }
-    atlas.weaponViewmodels[id] = sp.canvas;
+
+    if (hipSp) {
+      atlas.weaponViewmodels[id] = hipSp.canvas;
+      atlas.weaponPoses[id] = {
+        hip: hipSp,
+        ads: replaceAds && fwdSp ? fwdSp : prev?.ads ?? hipSp,
+        magOut: seq[2] ?? rel?.magOut ?? hipSp,
+        magIn: seq[5] ?? rel?.magIn ?? hipSp,
+        bolt: seq[6] ?? rel?.bolt ?? hipSp,
+        sprint: hipSp,
+        inspectL: rel?.sprint ?? seq[1] ?? hipSp,
+        inspectR: seq[4] ?? rel?.magIn ?? hipSp,
+      };
+    }
   };
-  applyForwardSprite('ak', fwdAkImg, true);
-  applyForwardSprite('glock', fwdGlockImg, true);
-  applyForwardSprite('sniper', fwdSniperImg, false);
-  applyForwardSprite('shotgun', fwdShotgunImg, true);
+  const userHipAk = userHipAkImg ? loadDirectAlphaSprite(userHipAkImg, fwdWeaponH) : null;
+  const userHipGlock = userHipGlockImg ? cutBlackBorderFloodFill(userHipGlockImg, fwdWeaponH) : null;
+  const userHipSniper = userHipSniperImg ? cutBlackBorderFloodFill(userHipSniperImg, fwdWeaponH) : null;
+
+  applyFpsWeaponPack('ak', fwdAkImg, relAkImg, smoothAkImg, true, userHipAk);
+  applyFpsWeaponPack('glock', fwdGlockImg, relGlockImg, smoothGlockImg, true, userHipGlock);
+  applyFpsWeaponPack('sniper', fwdSniperImg, relSniperImg, smoothSniperImg, false, userHipSniper);
+  applyFpsWeaponPack('shotgun', fwdShotgunImg, relShotgunImg, smoothShotgunImg, true, null);
 
   if (propsFxImg) {
     onProgress?.(92, 'Recortando arame farpado, entulhos, granadas e explosões...');
