@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>BODYCAM // Proving Yard — Babylon.js First-Person Simulation</title>
     <meta
       name="description"
@@ -15,6 +15,67 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        var search = (window.location && window.location.search) || '';
+        var forceFull = /(?:\?|&)force=full(?:&|$)/.test(search);
+        window.__bodycamBooted = false;
+        window.__bodycamForceFull = forceFull;
+        if (forceFull) return;
+
+        var ua = (navigator && navigator.userAgent) || '';
+        var isOldAndroid = false;
+        var m = ua.match(/Android\s+(\d+)(?:\.(\d+))?/i);
+        if (m) {
+          var maj = parseInt(m[1], 10);
+          var min = m[2] ? parseInt(m[2], 10) : 0;
+          if (maj < 5 || (maj === 4 && min <= 4)) {
+            isOldAndroid = true;
+          }
+        }
+        var isSmT110 = /SM-T110|GT-P|GT-I9/i.test(ua) && /Android\s+[234]\./i.test(ua);
+        var isOldWebKit = /Android/i.test(ua) && /AppleWebKit\/53[0-5]\b/i.test(ua);
+        var noModules = !('noModule' in document.createElement('script'));
+        var missingModern = (
+          typeof Promise === 'undefined' ||
+          typeof Map === 'undefined' ||
+          typeof Set === 'undefined' ||
+          typeof Symbol === 'undefined' ||
+          !Object.assign
+        );
+
+        if (isOldAndroid || isSmT110 || isOldWebKit || noModules || missingModern) {
+          window.location.replace('/classic-2d.html');
+          return;
+        }
+
+        function goClassic() {
+          if (!window.__bodycamBooted && !window.__bodycamForceFull) {
+            window.location.replace('/classic-2d.html');
+          }
+        }
+
+        var prevErr = window.onerror;
+        window.onerror = function () {
+          if (!window.__bodycamBooted) {
+            window.setTimeout(goClassic, 600);
+          }
+          if (typeof prevErr === 'function') {
+            return prevErr.apply(this, arguments);
+          }
+          return false;
+        };
+
+        window.setTimeout(function () {
+          if (!window.__bodycamBooted) {
+            var hint = document.getElementById('legacyBootHint');
+            if (hint) {
+              hint.style.display = 'block';
+            }
+          }
+        }, 5000);
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -27,8 +88,20 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-zinc-950 text-zinc-100 antialiased overflow-hidden select-none">
-    <div id="root"></div>
+  <body class="bg-zinc-950 text-zinc-100 antialiased overflow-hidden select-none" style="margin:0;background:#09090b;color:#f4f4f5;font-family:sans-serif;">
+    <div id="root">
+      <div style="position:fixed;top:0;left:0;right:0;bottom:0;background:#09090b;color:#f4f4f5;text-align:center;padding-top:26%;">
+        <div style="font-size:18px;font-weight:bold;letter-spacing:2px;margin-bottom:8px;">BODYCAM 2D</div>
+        <div style="font-size:12px;color:#a1a1aa;margin-bottom:18px;">Carregando jogo...</div>
+        <div id="legacyBootHint" style="display:none;margin-bottom:14px;font-size:12px;color:#fde68a;">
+          Aparelho antigo detectado ou demora no carregamento.
+        </div>
+        <a
+          href="/classic-2d.html"
+          style="display:inline-block;padding:10px 18px;background:#f59e0b;color:#09090b;font-size:13px;font-weight:bold;text-decoration:none;border-radius:6px;-webkit-border-radius:6px;"
+        >Abrir Modo Leve (Android 4.2.2)</a>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
