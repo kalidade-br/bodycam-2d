@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>BODYCAM 2D Clássico (Android 4.2.2 / 512MB)</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07090d;
+    color: #f4f4f5;
+    font-family: sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #menuScreen {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background: #07090d url('/src/assets/images/tactical_menu_desk_1798476792669.jpg') center center no-repeat;
+    background-size: cover;
+    z-index: 20;
+  }
+  .topBar {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    padding: 8px 12px;
+    background: rgba(0,0,0,0.68);
+    font-size: 13px;
+  }
+  .topBar b { letter-spacing: 1px; }
+  .topBtn {
+    float: right;
+    margin-left: 6px;
+    padding: 5px 10px;
+    background: #18181b;
+    color: #fde68a;
+    border: 1px solid #f59e0b;
+    border-radius: 4px;
+    font-size: 11px;
+    text-decoration: none;
+  }
+  .hotspot {
+    position: absolute;
+    border: 2px solid rgba(255,255,255,0.22);
+    border-radius: 6px;
+    background: rgba(0,0,0,0.12);
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .hotspot:active {
+    background: rgba(245,158,11,0.28);
+    border-color: #f59e0b;
+  }
+  .hsLabel {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    margin-left: -62px;
+    width: 124px;
+    text-align: center;
+    padding: 4px 2px;
+    background: rgba(0,0,0,0.82);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: bold;
+    color: #fff;
+  }
+  .playHs {
+    border-color: #f59e0b;
+    background: rgba(245,158,11,0.16);
+  }
+  .playTag {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -46px;
+    margin-top: -18px;
+    width: 92px;
+    height: 36px;
+    line-height: 36px;
+    text-align: center;
+    background: #f59e0b;
+    color: #09090b;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+  }
+  #statusBar {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    margin-left: -155px;
+    width: 310px;
+    text-align: center;
+    padding: 5px 8px;
+    background: rgba(0,0,0,0.82);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 4px;
+    font-size: 11px;
+  }
+  #gameWrap {
+    display: none;
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background: #000;
+  }
+  #view {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #hud {
+    position: absolute;
+    left: 8px; top: 8px;
+    padding: 4px 8px;
+    background: rgba(0,0,0,0.68);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: monospace;
+    z-index: 5;
+  }
+  .ctrlBtn {
+    position: absolute;
+    z-index: 10;
+    width: 48px;
+    height: 44px;
+    line-height: 44px;
+    text-align: center;
+    background: rgba(0,0,0,0.62);
+    border: 1px solid rgba(255,255,255,0.32);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  .ctrlBtn:active { background: rgba(245,158,11,0.55); border-color: #f59e0b; }
+  #fireBtn {
+    right: 12px; bottom: 64px;
+    width: 64px; height: 64px; line-height: 64px;
+    border-radius: 32px;
+    background: rgba(220,38,38,0.62);
+    border-color: #fca5a5;
+  }
+  #aimBtn { right: 84px; bottom: 72px; }
+  #reloadBtn { right: 84px; bottom: 16px; }
+  #crouchBtn { right: 140px; bottom: 16px; }
+  #proneBtn { right: 196px; bottom: 16px; }
+  #flashBtn { right: 12px; bottom: 136px; font-size: 10px; }
+  #wepBtn { right: 12px; top: 8px; width: 72px; height: 34px; line-height: 34px; }
+  #menuBtn { right: 92px; top: 8px; width: 58px; height: 34px; line-height: 34px; }
+  #dpadUp { left: 56px; bottom: 112px; }
+  #dpadDown { left: 56px; bottom: 12px; }
+  #dpadLeft { left: 8px; bottom: 62px; }
+  #dpadRight { left: 104px; bottom: 62px; }
+  #deadBox {
+    display: none;
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 240px;
+    margin-left: -120px;
+    margin-top: -64px;
+    padding: 16px;
+    background: rgba(0,0,0,0.92);
+    border: 1px solid #ef4444;
+    border-radius: 8px;
+    text-align: center;
+    z-index: 30;
+  }
+  #deadBox button {
+    margin-top: 10px;
+    padding: 8px 16px;
+    background: #dc2626;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<div id="menuScreen">
+  <div class="topBar">
+    <b>BODYCAM 2D</b> &middot; Modo Leve (Android 4.2.2)
+    <a class="topBtn" href="/">Versão Completa</a>
+  </div>
+
+  <!-- Clickable Image Hotspots directly on the Bunker Photograph -->
+  <div class="hotspot" style="left:3%;top:16%;width:26%;height:60%;" onclick="cycleWeapon()">
+    <div class="hsLabel" id="lblWep">Armas: AK-74</div>
+  </div>
+  <div class="hotspot" style="left:31%;top:19%;width:18%;height:33%;" onclick="cycleMode()">
+    <div class="hsLabel" id="lblMode">Modo: Solo</div>
+  </div>
+  <div class="hotspot playHs" style="left:42%;top:50%;width:18%;height:27%;" onclick="startGame()">
+    <div class="playTag">JOGAR</div>
+  </div>
+  <div class="hotspot" style="left:61%;top:46%;width:18%;height:31%;" onclick="cycleRes()">
+    <div class="hsLabel" id="lblRes">Qual.: 240p</div>
+  </div>
+  <div class="hotspot" style="left:81%;top:22%;width:17%;height:56%;" onclick="toggleAudio()">
+    <div class="hsLabel" id="lblAudio">Som: Ligado</div>
+  </div>
+
+  <div id="statusBar">Toque no rack, mapa, capacete, rádio ou tablet</div>
+</div>
+
+<div id="gameWrap">
+  <canvas id="view"></canvas>
+  <div id="hud">HP 100 | AK-74 30/30 | 0 FPS</div>
+
+  <div class="ctrlBtn" id="menuBtn" onclick="backToMenu()">MENU</div>
+  <div class="ctrlBtn" id="wepBtn" onclick="cycleWeapon()">AK-74</div>
+
+  <div class="ctrlBtn" id="dpadUp" ontouchstart="setMove('f',1,event)" ontouchend="setMove('f',0,event)" onmousedown="setMove('f',1)" onmouseup="setMove('f',0)">&#9650;</div>
+  <div class="ctrlBtn" id="dpadDown" ontouchstart="setMove('b',1,event)" ontouchend="setMove('b',0,event)" onmousedown="setMove('b',1)" onmouseup="setMove('b',0)">&#9660;</div>
+  <div class="ctrlBtn" id="dpadLeft" ontouchstart="setMove('l',1,event)" ontouchend="setMove('l',0,event)" onmousedown="setMove('l',1)" onmouseup="setMove('l',0)">&#9664;</div>
+  <div class="ctrlBtn" id="dpadRight" ontouchstart="setMove('r',1,event)" ontouchend="setMove('r',0,event)" onmousedown="setMove('r',1)" onmouseup="setMove('r',0)">&#9654;</div>
+
+  <div class="ctrlBtn" id="flashBtn" onclick="toggleFlash()">LUZ</div>
+  <div class="ctrlBtn" id="fireBtn" ontouchstart="setFire(1,event)" ontouchend="setFire(0,event)" onmousedown="setFire(1)" onmouseup="setFire(0)">TIRO</div>
+  <div class="ctrlBtn" id="aimBtn" onclick="toggleAim()">MIRA</div>
+  <div class="ctrlBtn" id="reloadBtn" onclick="doReload()">REC</div>
+  <div class="ctrlBtn" id="crouchBtn" onclick="toggleCrouch()">AGAC</div>
+  <div class="ctrlBtn" id="proneBtn" onclick="toggleProne()">DEIT</div>
+
+  <div id="deadBox">
+    <div style="color:#ef4444;font-weight:bold;font-size:15px;">VOCÊ FOI ABATIDO</div>
+    <div id="deadStats" style="font-size:12px;margin-top:4px;color:#d4d4d8;"></div>
+    <button onclick="restartCombat()">RECOMECAR</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  /* Strict ES5 for Android 4.2.2 Stock WebKit & 512MB RAM devices */
+  var canvas = document.getElementById('view');
+  var ctx = canvas.getContext('2d');
+  var off = document.createElement('canvas');
+  var octx = off.getContext('2d');
+
+  var modeList = ['normal', 'training', 'zombies'];
+  var modeNames = { normal: 'Solo', training: 'Treino', zombies: 'Zumbis' };
+  var modeIdx = 0;
+
+  var wepList = ['ak', 'glock', 'sniper', 'shotgun'];
+  var wepData = {
+    ak:      { name: 'AK-74',  max: 30, dmg: 38, cd: 0.11, rel: 1.8, spread: 0.018, pellets: 1, auto: true,  zoom: 1.35, sfx: '/assets/audio/ak_shot_new.mp3' },
+    glock:   { name: 'Glock',  max: 17, dmg: 30, cd: 0.16, rel: 1.4, spread: 0.022, pellets: 1, auto: false, zoom: 1.2,  sfx: '/assets/audio/glock_shot.mp3' },
+    sniper:  { name: 'Sniper', max: 5,  dmg: 115,cd: 0.90, rel: 2.2, spread: 0.004, pellets: 1, auto: false, zoom: 2.8,  sfx: '/assets/audio/ak_shot.mp3' },
+    shotgun: { name: '12 GA',  max: 8,  dmg: 22, cd: 0.65, rel: 2.1, spread: 0.075, pellets: 6, auto: false, zoom: 1.2,  sfx: '/assets/audio/shotgun_shot.mp3' }
+  };
+  var wepIdx = 0;
+
+  var resPresets = [
+    { label: '160p', h: 120 },
+    { label: '240p', h: 160 },
+    { label: '320p', h: 200 }
+  ];
+  var resIdx = 1;
+  var audioOn = true;
+  var running = false;
+
+  var ammo = { ak: 30, glock: 17, sniper: 5, shotgun: 8 };
+  var audioEls = {};
+
+  function preloadAudio() {
+    var i, k, a;
+    for (i = 0; i < wepList.length; i++) {
+      k = wepList[i];
+      try {
+        a = new Audio();
+        a.preload = 'auto';
+        a.src = wepData[k].sfx;
+        audioEls[k] = a;
+      } catch (e) {}
+    }
+    try {
+      audioEls.hs = new Audio('/assets/aistudio/audio_66041527.mp3');
+      audioEls.exp = new Audio('/assets/aistudio/24f36a0b852c63e97e34e7a2dde0bcee_c8252043.mp3');
+    } catch (e) {}
+  }
+
+  function playSfx(key) {
+    if (!audioOn) return;
+    var el = audioEls[key];
+    if (!el) return;
+    try {
+      el.currentTime = 0;
+      el.play();
+    } catch (e) {}
+  }
+
+  /* Compact 16x16 trench map (1=mud/timber, 2=sandbag, 3=concrete) */
+  var MAP_W = 16, MAP_H = 16, CS = 3.0;
+  var MAP = [
+    3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,
+    3,0,0,1,0,0,2,0,0,2,0,0,1,0,0,3,
+    3,0,0,1,0,0,0,0,0,0,0,0,1,0,0,3,
+    3,0,2,0,0,3,3,0,0,3,3,0,0,2,0,3,
+    3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,
+    3,2,0,1,0,0,2,0,0,2,0,0,1,0,2,3,
+    3,0,0,1,0,0,0,0,0,0,0,0,1,0,0,3,
+    3,0,0,0,0,2,0,0,0,0,2,0,0,0,0,3,
+    3,0,1,0,0,0,0,3,3,0,0,0,0,1,0,3,
+    3,0,1,0,0,2,0,0,0,0,2,0,0,1,0,3,
+    3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,
+    3,0,2,1,0,0,0,2,2,0,0,0,1,2,0,3,
+    3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,
+    3,0,0,2,0,0,1,0,0,1,0,0,2,0,0,3,
+    3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,
+    3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3
+  ];
+
+  function tileAt(x, z) {
+    var c = Math.floor(x / CS);
+    var r = Math.floor(z / CS);
+    if (c < 0 || r < 0 || c >= MAP_W || r >= MAP_H) return 3;
+    return MAP[r * MAP_W + c];
+  }
+
+  /* Photorealistic assets cut down to tiny RAM-safe sizes */
+  var walls = { 1: null, 2: null, 3: null };
+  var skyImg = null;
+  var enemyPoses = null;
+  var zombiePoses = null;
+  var vmCanvas = {};
+  var assetsLoaded = 0;
+
+  function makeCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  function cutGreen(img, sx, sy, sw, sh, targetH, mirror) {
+    var scale = targetH / sh;
+    var rw = Math.max(16, Math.round(sw * scale));
+    var rh = Math.max(16, Math.round(sh * scale));
+    var c = makeCanvas(rw, rh);
+    var xctx = c.getContext('2d');
+    if (mirror) {
+      xctx.translate(rw, 0);
+      xctx.scale(-1, 1);
+    }
+    xctx.drawImage(img, sx, sy, sw, sh, 0, 0, rw, rh);
+    try {
+      var id = xctx.getImageData(0, 0, rw, rh);
+      var d = id.data;
+      var i, r, g, b, mx;
+      for (i = 0; i < d.length; i += 4) {
+        r = d[i]; g = d[i + 1]; b = d[i + 2];
+        mx = r > b ? r : b;
+        if (g > 92 && (g - mx) > 36) {
+          d[i + 3] = 0;
+        } else if (g > 72 && (g - mx) > 18) {
+          d[i + 3] = Math.max(0, Math.round(255 * (1 - ((g - mx) - 18) / 20)));
+          d[i + 1] = mx + 4;
+        }
+      }
+      xctx.putImageData(id, 0, 0);
+    } catch (e) {}
+    return c;
+  }
+
+  function sliceChar(img) {
+    var cw = img.width / 4, ch = img.height / 2;
+    return {
+      front: cutGreen(img, 0, 0, cw, ch, 128, false),
+      diagR: cutGreen(img, cw, 0, cw, ch, 128, false),
+      sideR: cutGreen(img, cw * 2, 0, cw, ch, 128, false),
+      back:  cutGreen(img, cw * 3, 0, cw, ch, 128, false),
+      diagL: cutGreen(img, cw, 0, cw, ch, 128, true),
+      sideL: cutGreen(img, cw * 2, 0, cw, ch, 128, true),
+      crouch: cutGreen(img, 0, ch, cw, ch, 98, false),
+      prone: cutGreen(img, cw, ch, cw, ch, 64, false),
+      hit:   cutGreen(img, cw * 2, ch, cw, ch, 120, false),
+      dead:  cutGreen(img, cw * 3, ch, cw, ch, 48, false)
+    };
+  }
+
+  function loadImg(url, cb) {
+    var img = new Image();
+    img.onload = function() { cb(img); assetsLoaded++; };
+    img.onerror = function() { assetsLoaded++; };
+    img.src = url;
+  }
+
+  var wepPoses = {};
+  var fxImgs = { muzzle: null, casing: null, mag: null };
+  var wepAnchors = {
+    ak:      { hx: 0.514, ax: 0.514, ay: 0.297, mx: 0.514, my: 0.254, hs: 1.05, as: 1.48, hb: 0.72 },
+    glock:   { hx: 0.500, ax: 0.500, ay: 0.235, mx: 0.500, my: 0.225, hs: 0.92, as: 1.18, hb: 0.68 },
+    sniper:  { hx: 0.503, ax: 0.501, ay: 0.313, mx: 0.503, my: 0.225, hs: 1.00, as: 2.55, hb: 0.70 },
+    shotgun: { hx: 0.498, ax: 0.498, ay: 0.405, mx: 0.498, my: 0.254, hs: 0.98, as: 1.42, hb: 0.72 }
+  };
+
+  function sliceWepSheet(img, id) {
+    var cw = img.width / 4, ch = img.height / 2;
+    var px0 = Math.max(6, cw * 0.025), py0 = Math.max(6, ch * 0.032);
+    function mk(c, r, mir) {
+      return cutGreen(img, c * cw + px0, r * ch + py0, cw - px0 * 2, ch - py0 * 2, 136, mir);
+    }
+    var adsFrame = (id === 'sniper')
+      ? cutGreen(img, img.width * 0.336, img.height * 0.005, img.width * 0.328, img.height * 0.49, 260, false)
+      : mk(1, 0, false);
+    if (!wepPoses[id]) { wepPoses[id] = {}; }
+    if (!wepPoses[id].hip) { wepPoses[id].hip = mk(0, 0, id === 'ak' || id === 'glock'); }
+    if (id === 'sniper' || !wepPoses[id].ads) { wepPoses[id].ads = adsFrame; }
+    wepPoses[id].magOut = mk(0, 1, false);
+    wepPoses[id].magIn = mk(1, 1, false);
+    wepPoses[id].bolt = mk(2, 1, false);
+  }
+
+  function applyForwardWep(url, id, replaceAds) {
+    loadImg(url, function(img) {
+      var sp = cutGreen(img, 0, 0, img.width, img.height, 220, false);
+      if (!wepPoses[id]) { wepPoses[id] = {}; }
+      wepPoses[id].hip = sp;
+      if (replaceAds) { wepPoses[id].ads = sp; }
+      vmCanvas[id] = sp;
+    });
+  }
+
+  function initAssets() {
+    loadImg('/src/assets/images/trench_textures_atlas_1798476790723.jpg', function(img) {
+      var hw = img.width / 2, hh = img.height / 2;
+      var i, col, row, c, cc;
+      for (i = 1; i <= 3; i++) {
+        col = (i === 2) ? 1 : 0;
+        row = (i === 3) ? 1 : 0;
+        c = makeCanvas(64, 64);
+        cc = c.getContext('2d');
+        cc.drawImage(img, col * hw + 6, row * hh + 6, hw - 12, hh - 12, 0, 0, 64, 64);
+        walls[i] = c;
+      }
+    });
+    loadImg('/src/assets/images/trench_sky_panorama_1798476791381.jpg', function(img) {
+      var c = makeCanvas(384, 140);
+      c.getContext('2d').drawImage(img, 0, 0, 384, 140);
+      skyImg = c;
+    });
+    loadImg('/src/assets/images/soldier_enemy_sheet_1798476788438.jpg', function(img) {
+      enemyPoses = sliceChar(img);
+    });
+    loadImg('/src/assets/images/zombie_sprite_sheet_1798476789175.jpg', function(img) {
+      zombiePoses = sliceChar(img);
+    });
+    loadImg('/src/assets/images/ak74_poses_sheet_1798477617310.jpg', function(img) {
+      sliceWepSheet(img, 'ak');
+    });
+    loadImg('/src/assets/images/glock19_poses_sheet_1798477618556.jpg', function(img) {
+      sliceWepSheet(img, 'glock');
+    });
+    loadImg('/src/assets/images/sniper_poses_sheet_1798477621419.jpg', function(img) {
+      sliceWepSheet(img, 'sniper');
+    });
+    loadImg('/src/assets/images/shotgun_poses_sheet_1798477620655.jpg', function(img) {
+      sliceWepSheet(img, 'shotgun');
+    });
+    applyForwardWep('/src/assets/images/ak74_green_forward_1798478024151.jpg', 'ak', true);
+    applyForwardWep('/src/assets/images/glock19_fps_forward_1798477995055.jpg', 'glock', true);
+    applyForwardWep('/src/assets/images/sniper_fps_forward_1798477995322.jpg', 'sniper', false);
+    applyForwardWep('/src/assets/images/shotgun_fps_forward_1798477997657.jpg', 'shotgun', true);
+    loadImg('/src/assets/images/trench_world_atlas_v2_1798478744884.jpg', function(img) {
+      var cw = img.width / 4, ch = img.height / 2;
+      var k, c, cc;
+      wallVars = []; floorVars = []; floorPx = [];
+      for (k = 0; k < 4; k++) {
+        c = makeCanvas(64, 64); cc = c.getContext('2d');
+        cc.drawImage(img, k * cw + 4, 4, cw - 8, ch - 8, 0, 0, 64, 64);
+        wallVars[k] = c;
+        c = makeCanvas(64, 64); cc = c.getContext('2d');
+        cc.drawImage(img, k * cw + 4, ch + 4, cw - 8, ch - 8, 0, 0, 64, 64);
+        floorVars[k] = c;
+      }
+      try {
+        for (k = 0; k < 4; k++) {
+          var fc = makeCanvas(32, 32);
+          var fcc = fc.getContext('2d');
+          fcc.drawImage(floorVars[k], 0, 0, 32, 32);
+          floorPx[k] = fcc.getImageData(0, 0, 32, 32).data;
+        }
+      } catch (e) {
+        floorPx = [];
+      }
+      walls[1] = wallVars[0];
+      walls[2] = wallVars[3];
+      walls[3] = wallVars[2];
+    });
+    loadImg('/src/assets/images/soldier_death_fall_sheet_1798478750562.jpg', function(img) {
+      var cw = img.width / 4, ch = img.height / 2;
+      soldierFall = {
+        recoil: cutGreen(img, 0, 0, cw, ch, 112, false),
+        unbal: cutGreen(img, cw, 0, cw, ch, 112, false),
+        kneel: cutGreen(img, cw * 2, 0, cw, ch, 92, false),
+        mid: cutGreen(img, cw * 3, 0, cw, ch, 76, false),
+        imp: cutGreen(img, 0, ch, cw, ch, 64, false),
+        back: cutGreen(img, cw, ch, cw, ch, 44, false),
+        prone: cutGreen(img, cw * 2, ch, cw, ch, 42, false),
+        side: cutGreen(img, cw * 3, ch, cw, ch, 46, false)
+      };
+    });
+    loadImg('/src/assets/images/zombie_death_fall_sheet_1798478747828.jpg', function(img) {
+      var cw = img.width / 4, ch = img.height / 2;
+      zombieFall = {
+        recoil: cutGreen(img, 0, 0, cw, ch, 112, false),
+        unbal: cutGreen(img, cw, 0, cw, ch, 112, false),
+        kneel: cutGreen(img, cw * 2, 0, cw, ch, 92, false),
+        mid: cutGreen(img, cw * 3, 0, cw, ch, 76, false),
+        imp: cutGreen(img, 0, ch, cw, ch, 64, false),
+        back: cutGreen(img, cw, ch, cw, ch, 44, false),
+        prone: cutGreen(img, cw * 2, ch, cw, ch, 42, false),
+        side: cutGreen(img, cw * 3, ch, cw, ch, 46, false)
+      };
+    });
+    loadImg('/src/assets/images/world_props_fx_sheet_1798477619361.jpg', function(img) {
+      var cw = img.width / 4, ch = img.height / 2;
+      fxImgs.muzzle = cutGreen(img, 1 * cw + 8, 1 * ch + 8, cw - 16, ch - 16, 96, false);
+      fxImgs.casing = cutGreen(img, 3 * cw + 8, 1 * ch + 8, (cw - 16) * 0.4, ch - 16, 36, false);
+      fxImgs.mag    = cutGreen(img, 3 * cw + 8 + (cw - 16) * 0.42, 1 * ch + 8, (cw - 16) * 0.58, ch - 16, 64, false);
+    });
+  }
+
+  var wallVars = [], floorVars = [], floorPx = [], floorImg = null, floorImgW = 0, floorImgH = 0;
+  var soldierFall = null, zombieFall = null;
+
+  /* Game state */
+  var px = 7.5 * CS, pz = 13.5 * CS, yaw = Math.PI;
+  var hp = 100, dead = false, kills = 0, wave = 1;
+  var crouch = false, prone = false, aim = false, flash = false;
+  var cd = 0, reloading = false, relTimer = 0, muzzleT = 0, dmgFlash = 0, hitMk = 0;
+  var mv = { f: 0, b: 0, l: 0, r: 0 };
+  var firing = false, semiDone = false;
+  var keys = {};
+  var actors = [];
+  var zbuf = [];
+  var bob = 0, adsBlend = 0, equipT = 1, recoil = 0, crossSpread = 0, swayX = 0, muzSeed = 0;
+  var clockT = 0, killT = 0, tiltRoll = 0, aimingEnemy = false;
+  var shells = [];
+  var lastTime = 0, fpsAcc = 0, fpsCnt = 0, fpsVal = 0;
+
+  function spawnActors() {
+    actors = [];
+    var m = modeList[modeIdx];
+    var spots = [
+      [2.5,2.5],[6.5,2.2],[10.5,2.4],[13.5,2.5],
+      [4.2,6.2],[11.8,6.2],[1.8,9.5],[14.2,9.5]
+    ];
+    var count = (m === 'training') ? 4 : (m === 'zombies') ? (4 + wave * 2) : 8;
+    var i, s;
+    for (i = 0; i < count; i++) {
+      s = spots[i % spots.length];
+      actors.push({
+        x: (s[0] + (Math.random() - 0.5) * 0.8) * CS,
+        z: (s[1] + (Math.random() - 0.5) * 0.8) * CS,
+        yaw: 0,
+        hp: (m === 'zombies') ? (55 + wave * 15) : 90,
+        alive: true,
+        zombie: (m === 'zombies'),
+        stance: (i % 5 === 4) ? 'prone' : (i % 4 === 3) ? 'crouch' : 'stand',
+        hitT: 0,
+        fireCd: 1.0 + Math.random() * 1.5,
+        muzT: 0,
+        bob: Math.random() * 6,
+        deadT: 0,
+        dir: (i % 2 === 0) ? 1 : -1
+      });
+    }
+  }
+
+  function resetCombat() {
+    px = 7.5 * CS; pz = 13.5 * CS; yaw = Math.PI;
+    hp = 100; dead = false; kills = 0; wave = 1;
+    crouch = false; prone = false; aim = false;
+    reloading = false; cd = 0; dmgFlash = 0;
+    adsBlend = 0; equipT = 0; recoil = 0; crossSpread = 0; swayX = 0; killT = 0; tiltRoll = 0;
+    shells = [];
+    ammo.ak = 30; ammo.glock = 17; ammo.sniper = 5; ammo.shotgun = 8;
+    document.getElementById('deadBox').style.display = 'none';
+    spawnActors();
+  }
+
+  /* Public UI handlers */
+  window.cycleWeapon = function() {
+    wepIdx = (wepIdx + 1) % wepList.length;
+    var w = wepData[wepList[wepIdx]];
+    document.getElementById('lblWep').innerHTML = 'Armas: ' + w.name;
+    document.getElementById('wepBtn').innerHTML = w.name;
+    reloading = false;
+    aim = false;
+    equipT = 0;
+  };
+  window.cycleMode = function() {
+    modeIdx = (modeIdx + 1) % modeList.length;
+    document.getElementById('lblMode').innerHTML = 'Modo: ' + modeNames[modeList[modeIdx]];
+  };
+  window.cycleRes = function() {
+    resIdx = (resIdx + 1) % resPresets.length;
+    document.getElementById('lblRes').innerHTML = 'Qual.: ' + resPresets[resIdx].label;
+  };
+  window.toggleAudio = function() {
+    audioOn = !audioOn;
+    document.getElementById('lblAudio').innerHTML = 'Som: ' + (audioOn ? 'Ligado' : 'Mudo');
+  };
+  window.startGame = function() {
+    preloadAudio();
+    resetCombat();
+    document.getElementById('menuScreen').style.display = 'none';
+    document.getElementById('gameWrap').style.display = 'block';
+    running = true;
+    lastTime = new Date().getTime();
+    requestFrame();
+  };
+  window.backToMenu = function() {
+    running = false;
+    document.getElementById('gameWrap').style.display = 'none';
+    document.getElementById('menuScreen').style.display = 'block';
+  };
+  window.restartCombat = function() { resetCombat(); };
+  window.setMove = function(dir, val, ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    mv[dir] = val;
+  };
+  window.setFire = function(val, ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    firing = !!val;
+    if (val) semiDone = false;
+  };
+  window.toggleAim = function() { aim = !aim; };
+  window.toggleFlash = function() { flash = !flash; };
+  window.toggleCrouch = function() { crouch = !crouch; if (crouch) prone = false; };
+  window.toggleProne = function() { prone = !prone; if (prone) crouch = false; };
+  window.doReload = function() {
+    if (reloading || dead) return;
+    var k = wepList[wepIdx];
+    if (ammo[k] >= wepData[k].max) return;
+    reloading = true;
+    relTimer = wepData[k].rel;
+    aim = false;
+  };
+
+  /* Touch drag-to-look on canvas */
+  var touchLookId = null, lastTx = 0;
+  canvas.addEventListener('touchstart', function(e) {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    var t = e.changedTouches[0];
+    touchLookId = t.identifier;
+    lastTx = t.clientX;
+  }, false);
+  canvas.addEventListener('touchmove', function(e) {
+    if (touchLookId === null || !e.changedTouches) return;
+    var i, t;
+    for (i = 0; i < e.changedTouches.length; i++) {
+      t = e.changedTouches[i];
+      if (t.identifier === touchLookId) {
+        var tdx = t.clientX - lastTx;
+        yaw += tdx * 0.008;
+        swayX = Math.max(-18, Math.min(18, swayX - tdx * 0.4));
+        lastTx = t.clientX;
+        if (e.preventDefault) e.preventDefault();
+        break;
+      }
+    }
+  }, false);
+  canvas.addEventListener('touchend', function() { touchLookId = null; }, false);
+
+  /* Keyboard controls for desktop testing */
+  window.addEventListener('keydown', function(e) {
+    keys[e.keyCode] = true;
+    if (!running) return;
+    if (e.keyCode === 82) window.doReload();
+    if (e.keyCode === 67) window.toggleCrouch();
+    if (e.keyCode === 90) window.toggleProne();
+    if (e.keyCode === 70) window.toggleFlash();
+    if (e.keyCode === 69) window.toggleAim();
+    if (e.keyCode === 49) { wepIdx = 0; window.cycleWeapon(); wepIdx = 0; }
+    if (e.keyCode === 32) { firing = true; semiDone = false; }
+  }, false);
+  window.addEventListener('keyup', function(e) {
+    keys[e.keyCode] = false;
+    if (e.keyCode === 32) firing = false;
+  }, false);
+
+  function fire() {
+    if (dead || reloading || cd > 0) return;
+    var k = wepList[wepIdx];
+    var w = wepData[k];
+    if (ammo[k] <= 0) { window.doReload(); return; }
+    ammo[k]--;
+    cd = w.cd;
+    muzzleT = 0.08;
+    muzSeed = Math.random() * 6.28;
+    recoil = Math.min(1.4, recoil + (k === 'shotgun' || k === 'sniper' ? 1.2 : 0.85));
+    crossSpread = Math.min(1.6, crossSpread + (k === 'shotgun' ? 0.9 : 0.35));
+    if (shells.length < 10) {
+      shells.push({
+        x: aim ? 0.54 : 0.65,
+        y: 0.62,
+        vx: 0.55 + Math.random() * 0.35,
+        vy: -0.9 - Math.random() * 0.4,
+        rot: Math.random() * 6,
+        vrot: 14,
+        life: 0.65,
+        color: k === 'shotgun' ? '#dc2626' : '#f5c542'
+      });
+    }
+    playSfx(k);
+
+    var p, ang, dx, dz, wd, d, i, a, tx, tz, proj, perp, bestDist, bestAct;
+    for (p = 0; p < w.pellets; p++) {
+      ang = yaw + (Math.random() - 0.5) * w.spread * (aim ? 0.45 : 2);
+      dx = Math.sin(ang);
+      dz = Math.cos(ang);
+      wd = 42;
+      for (d = 0.5; d < 42; d += 0.45) {
+        if (tileAt(px + dx * d, pz + dz * d) > 0) { wd = d; break; }
+      }
+      bestDist = wd;
+      bestAct = null;
+      for (i = 0; i < actors.length; i++) {
+        a = actors[i];
+        if (!a.alive) continue;
+        tx = a.x - px; tz = a.z - pz;
+        proj = tx * dx + tz * dz;
+        if (proj < 0.3 || proj > bestDist) continue;
+        perp = Math.abs(tx * -dz + tz * dx);
+        if (perp < (a.stance === 'prone' ? 0.72 : 0.52)) {
+          bestDist = proj;
+          bestAct = a;
+        }
+      }
+      if (bestAct) {
+        bestAct.hp -= w.dmg;
+        bestAct.hitT = 0.22;
+        hitMk = 0.16;
+        if (bestAct.hp <= 0) {
+          bestAct.alive = false;
+          bestAct.stance = 'dead';
+          bestAct.deadT = 0;
+          kills++;
+          killT = 0.26;
+          playSfx('hs');
+          if (modeList[modeIdx] === 'training') {
+            (function(ref) {
+              setTimeout(function() { ref.alive = true; ref.hp = 90; ref.stance = 'stand'; ref.deadT = 0; }, 1500);
+            })(bestAct);
+          }
+        }
+      }
+    }
+  }
+
+  function update(dt) {
+    clockT += dt;
+    if (cd > 0) cd -= dt;
+    if (muzzleT > 0) muzzleT -= dt;
+    if (dmgFlash > 0) dmgFlash -= dt * 2;
+    if (hitMk > 0) hitMk -= dt;
+    if (killT > 0) killT -= dt;
+    if (recoil > 0) recoil = Math.max(0, recoil - dt * 7.2);
+    if (crossSpread > 0) crossSpread = Math.max(0, crossSpread - dt * 3.2);
+    swayX *= Math.max(0, 1 - dt * 8);
+    tiltRoll *= Math.max(0, 1 - dt * 7);
+    if (equipT < 1) equipT = Math.min(1, equipT + dt * 3.5);
+    var tAds = (aim && !dead && !reloading) ? 1 : 0;
+    adsBlend += (tAds - adsBlend) * Math.min(1, dt * 11);
+
+    var si, sh;
+    for (si = shells.length - 1; si >= 0; si--) {
+      sh = shells[si];
+      sh.life -= dt;
+      if (sh.life <= 0) { shells.splice(si, 1); continue; }
+      sh.vy += 3.6 * dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.rot += sh.vrot * dt;
+    }
+
+    if (reloading) {
+      relTimer -= dt;
+      if (relTimer <= 0) {
+        reloading = false;
+        ammo[wepList[wepIdx]] = wepData[wepList[wepIdx]].max;
+      }
+    }
+
+    if (!dead) {
+      var fwd = (mv.f || keys[87] ? 1 : 0) - (mv.b || keys[83] ? 1 : 0);
+      var str = (mv.r || keys[68] ? 1 : 0) - (mv.l || keys[65] ? 1 : 0);
+      if (keys[37]) { yaw -= 2.1 * dt; swayX = Math.min(18, swayX + 1.5); }
+      if (keys[39]) { yaw += 2.1 * dt; swayX = Math.max(-18, swayX - 1.5); }
+      var sp = (prone ? 1.5 : crouch ? 2.5 : 4.2) * (aim ? 0.68 : 1);
+      var nx = px + (Math.sin(yaw) * fwd + Math.cos(yaw) * str) * sp * dt;
+      var nz = pz + (Math.cos(yaw) * fwd - Math.sin(yaw) * str) * sp * dt;
+      if (tileAt(nx, pz) === 0) px = nx;
+      if (tileAt(px, nz) === 0) pz = nz;
+      if (fwd !== 0 || str !== 0) bob += dt * 9;
+
+      if (firing) {
+        if (wepData[wepList[wepIdx]].auto || !semiDone) {
+          fire();
+          semiDone = true;
+        }
+      }
+    }
+
+    var i, a, dx, dz, dist, aliveZ = 0;
+    for (i = 0; i < actors.length; i++) {
+      a = actors[i];
+      if (!a.alive) { a.deadT += dt; continue; }
+      if (a.hitT > 0) a.hitT -= dt;
+      if (a.muzT > 0) a.muzT -= dt;
+      if (a.fireCd > 0) a.fireCd -= dt;
+      dx = px - a.x; dz = pz - a.z;
+      dist = Math.sqrt(dx * dx + dz * dz) || 1;
+      a.yaw = Math.atan2(dx, dz);
+
+      if (a.zombie) {
+        aliveZ++;
+        if (dist > 1.3) {
+          var sx = a.x + (dx / dist) * (1.8 + wave * 0.2) * dt;
+          var sz = a.z + (dz / dist) * (1.8 + wave * 0.2) * dt;
+          if (tileAt(sx, a.z) === 0) a.x = sx;
+          if (tileAt(a.x, sz) === 0) a.z = sz;
+          a.bob += dt * 7;
+        } else if (!dead && a.fireCd <= 0) {
+          a.fireCd = 0.95;
+          hp = Math.max(0, hp - 12);
+          dmgFlash = 0.7;
+          tiltRoll = (Math.random() > 0.5 ? 1 : -1) * 0.08;
+        }
+      } else if (modeList[modeIdx] === 'normal') {
+        a.bob += dt * 3.5;
+        if (a.fireCd <= 0 && dist < 24) {
+          a.fireCd = 1.6 + Math.random();
+          a.muzT = 0.09;
+          if (Math.random() < (prone ? 0.16 : crouch ? 0.26 : 0.36)) {
+            hp = Math.max(0, hp - 8);
+            dmgFlash = 0.55;
+            tiltRoll = (Math.random() > 0.5 ? 1 : -1) * 0.06;
+          }
+        }
+      }
+      if (hp <= 0 && !dead) {
+        dead = true;
+        document.getElementById('deadBox').style.display = 'block';
+        document.getElementById('deadStats').innerHTML = 'Abates: ' + kills + (modeList[modeIdx] === 'zombies' ? (' | Onda: ' + wave) : '');
+      }
+    }
+
+    if (modeList[modeIdx] === 'zombies' && aliveZ === 0) {
+      wave++;
+      hp = Math.min(100, hp + 40);
+      ammo.ak = 30; ammo.glock = 17; ammo.sniper = 5; ammo.shotgun = 8;
+      spawnActors();
+    }
+  }
+
+  function render() {
+    var vw = window.innerWidth || 480;
+    var vh = window.innerHeight || 270;
+    if (canvas.width !== vw || canvas.height !== vh) {
+      canvas.width = vw; canvas.height = vh;
+    }
+    var th = resPresets[resIdx].h;
+    var tw = Math.max(180, Math.round(th * (vw / Math.max(1, vh))));
+    if (off.width !== tw || off.height !== th) {
+      off.width = tw; off.height = th;
+    }
+
+    var w = wepData[wepList[wepIdx]];
+    var zoomVal = 1 + (w.zoom - 1) * adsBlend;
+    var fov = 1.15 / zoomVal;
+    var planeLen = Math.tan(fov * 0.5);
+    var focal = (tw * 0.5) / planeLen;
+    var horiz = Math.round(th * 0.5 + (prone ? th * 0.06 : crouch ? th * 0.03 : 0) - recoil * 6);
+
+    /* Sky */
+    if (skyImg) {
+      var frac = (((yaw / (Math.PI * 2)) % 1) + 1) % 1;
+      var sx = Math.floor(frac * skyImg.width);
+      var sw = Math.min(skyImg.width - sx, Math.round(skyImg.width * 0.25));
+      octx.drawImage(skyImg, sx, 0, sw, skyImg.height, 0, 0, tw, horiz + 4);
+    } else {
+      octx.fillStyle = '#333b40';
+      octx.fillRect(0, 0, tw, horiz);
+    }
+    /* Camera basis shared by floor casting and wall raycaster */
+    var dirX = Math.sin(yaw), dirZ = Math.cos(yaw);
+    var plX = Math.cos(yaw) * planeLen, plZ = -Math.sin(yaw) * planeLen;
+    var gx = px / CS, gz = pz / CS;
+
+    /* World-locked perspective floor (2x2 blocks, strict ES5, matches wall bottoms at 1.344m) */
+    octx.fillStyle = '#26211b';
+    octx.fillRect(0, horiz, tw, th - horiz);
+    var floorStartY = Math.max(0, Math.min(th, horiz + 1));
+    if (floorPx.length === 4 && floorStartY < th) {
+      try {
+        if (!floorImg || floorImgW !== tw || floorImgH !== th) {
+          floorImg = octx.createImageData(tw, th);
+          floorImgW = tw;
+          floorImgH = th;
+        }
+        var fd = floorImg.data;
+        var rdx0 = dirX - plX, rdz0 = dirZ - plZ;
+        var spanX = (dirX + plX) - rdx0, spanZ = (dirZ + plZ) - rdz0;
+        var invW = 1 / tw;
+        var fogMax = flash ? 38 : 26;
+        var fy, fp, fdist, sGx, sGz, fx, fz, fFog, invFog, rowO, rowO2;
+        var xCol, cCol, cRow, lastCol, lastRow, tData, ftx, fty, sIdx, dIdx, dIdx2;
+        var fr, fg, fb, vIdx;
+        var f0 = floorPx[0], f1 = floorPx[1], f2 = floorPx[2], f3 = floorPx[3];
+
+        for (fy = floorStartY; fy < th; fy += 2) {
+          fp = fy - horiz;
+          if (fp < 1) fp = 1;
+          fdist = (1.344 * focal) / fp;
+          rowO = fy * tw * 4;
+          rowO2 = (fy + 1 < th) ? (fy + 1) * tw * 4 : -1;
+
+          if (fdist > fogMax * 1.1) {
+            for (xCol = 0; xCol < tw; xCol += 2) {
+              dIdx = rowO + xCol * 4;
+              fd[dIdx] = 20; fd[dIdx + 1] = 22; fd[dIdx + 2] = 24; fd[dIdx + 3] = 255;
+              if (xCol + 1 < tw) {
+                fd[dIdx + 4] = 20; fd[dIdx + 5] = 22; fd[dIdx + 6] = 24; fd[dIdx + 7] = 255;
+              }
+              if (rowO2 >= 0) {
+                dIdx2 = rowO2 + xCol * 4;
+                fd[dIdx2] = 20; fd[dIdx2 + 1] = 22; fd[dIdx2 + 2] = 24; fd[dIdx2 + 3] = 255;
+                if (xCol + 1 < tw) {
+                  fd[dIdx2 + 4] = 20; fd[dIdx2 + 5] = 22; fd[dIdx2 + 6] = 24; fd[dIdx2 + 7] = 255;
+                }
+              }
+            }
+            continue;
+          }
+
+          sGx = (fdist * spanX * invW * 2) / CS;
+          sGz = (fdist * spanZ * invW * 2) / CS;
+          fx = gx + (fdist * rdx0) / CS;
+          fz = gz + (fdist * rdz0) / CS;
+          fFog = fdist / fogMax;
+          if (fFog > 0.92) fFog = 0.92;
+          else if (fFog < 0) fFog = 0;
+          invFog = 1 - fFog;
+          lastCol = -99999; lastRow = -99999; tData = f3;
+
+          for (xCol = 0; xCol < tw; xCol += 2) {
+            cCol = Math.floor(fx);
+            cRow = Math.floor(fz);
+            if (cCol !== lastCol || cRow !== lastRow) {
+              lastCol = cCol; lastRow = cRow;
+              vIdx = ((cCol * 7) ^ (cRow * 13)) & 3;
+              tData = vIdx === 0 ? f0 : vIdx === 1 ? f1 : vIdx === 2 ? f2 : f3;
+            }
+            ftx = Math.floor((fx - cCol) * 32) & 31;
+            fty = Math.floor((fz - cRow) * 32) & 31;
+            sIdx = ((fty << 5) | ftx) << 2;
+            fr = tData[sIdx] * invFog + 20 * fFog;
+            fg = tData[sIdx + 1] * invFog + 22 * fFog;
+            fb = tData[sIdx + 2] * invFog + 24 * fFog;
+
+            dIdx = rowO + xCol * 4;
+            fd[dIdx] = fr; fd[dIdx + 1] = fg; fd[dIdx + 2] = fb; fd[dIdx + 3] = 255;
+            if (xCol + 1 < tw) {
+              fd[dIdx + 4] = fr; fd[dIdx + 5] = fg; fd[dIdx + 6] = fb; fd[dIdx + 7] = 255;
+            }
+            if (rowO2 >= 0) {
+              dIdx2 = rowO2 + xCol * 4;
+              fd[dIdx2] = fr; fd[dIdx2 + 1] = fg; fd[dIdx2 + 2] = fb; fd[dIdx2 + 3] = 255;
+              if (xCol + 1 < tw) {
+                fd[dIdx2 + 4] = fr; fd[dIdx2 + 5] = fg; fd[dIdx2 + 6] = fb; fd[dIdx2 + 7] = 255;
+              }
+            }
+            fx += sGx;
+            fz += sGz;
+          }
+        }
+        octx.putImageData(floorImg, 0, 0, 0, floorStartY, tw, th - floorStartY);
+      } catch (e) {
+        floorPx = [];
+      }
+    }
+
+    /* DDA Raycaster */
+    var x, camX, rdx, rdz, mx, mz, ddx, ddz, stepX, stepZ, sdx, sdz, hit, side, tile, steps, perp, dist, wh, ds, de, wx, tex, tx, fog;
+
+    for (x = 0; x < tw; x++) {
+      camX = (2 * x) / tw - 1;
+      rdx = dirX + plX * camX;
+      rdz = dirZ + plZ * camX;
+      mx = Math.floor(gx); mz = Math.floor(gz);
+      ddx = rdx === 0 ? 1e15 : Math.abs(1 / rdx);
+      ddz = rdz === 0 ? 1e15 : Math.abs(1 / rdz);
+      if (rdx < 0) { stepX = -1; sdx = (gx - mx) * ddx; } else { stepX = 1; sdx = (mx + 1 - gx) * ddx; }
+      if (rdz < 0) { stepZ = -1; sdz = (gz - mz) * ddz; } else { stepZ = 1; sdz = (mz + 1 - gz) * ddz; }
+      hit = 0; side = 0; tile = 1; steps = 0;
+      while (!hit && steps < 28) {
+        steps++;
+        if (sdx < sdz) { sdx += ddx; mx += stepX; side = 0; } else { sdz += ddz; mz += stepZ; side = 1; }
+        if (mx < 0 || mz < 0 || mx >= MAP_W || mz >= MAP_H) { hit = 1; tile = 3; break; }
+        if (MAP[mz * MAP_W + mx] > 0) { hit = 1; tile = MAP[mz * MAP_W + mx]; }
+      }
+      perp = side === 0 ? (sdx - ddx) : (sdz - ddz);
+      dist = Math.max(0.2, perp * CS);
+      zbuf[x] = dist;
+
+      wh = (2.8 * focal) / dist;
+      ds = horiz - wh * 0.52;
+      de = horiz + wh * 0.48;
+      wx = side === 0 ? (gz + perp * rdz) : (gx + perp * rdx);
+      wx -= Math.floor(wx);
+      tex = (wallVars.length === 4 && tile === 1) ? wallVars[Math.abs((mx * 7 + mz * 13)) % 3] : walls[tile];
+      if (tex) {
+        tx = Math.max(0, Math.min(tex.width - 1, Math.floor(wx * tex.width)));
+        octx.drawImage(tex, tx, 0, 1, tex.height, x, ds, 1, de - ds + 1);
+      } else {
+        octx.fillStyle = tile === 2 ? '#594e3c' : tile === 3 ? '#555' : '#3a2c20';
+        octx.fillRect(x, ds, 1, de - ds + 1);
+      }
+      fog = Math.min(0.88, dist / (flash ? 38 : 26) + (side ? 0.14 : 0));
+      if (fog > 0.05) {
+        octx.fillStyle = 'rgba(20,22,24,' + fog.toFixed(2) + ')';
+        octx.fillRect(x, Math.max(0, ds), 1, Math.min(th, de) - Math.max(0, ds) + 1);
+      }
+    }
+
+    /* Sorted Animated Multi-Angle Sprites */
+    aimingEnemy = false;
+    var list = [], i, a, rx, rz, dp, rt, scx;
+    for (i = 0; i < actors.length; i++) {
+      a = actors[i];
+      rx = a.x - px; rz = a.z - pz;
+      dp = rx * dirX + rz * dirZ;
+      if (dp < 0.3 || dp > 36) continue;
+      rt = rx * Math.cos(yaw) - rz * Math.sin(yaw);
+      scx = tw * 0.5 + (rt / (dp * planeLen)) * tw * 0.5;
+      if (a.alive && Math.abs(scx - tw * 0.5) < Math.max(6, (0.5 * focal) / dp)) {
+        aimingEnemy = true;
+      }
+      list.push({ a: a, dp: dp, sx: scx });
+    }
+    list.sort(function(p, q) { return q.dp - p.dp; });
+
+    for (i = 0; i < list.length; i++) {
+      a = list[i].a; dp = list[i].dp; scx = list[i].sx;
+      var ci = Math.max(0, Math.min(tw - 1, Math.round(scx)));
+      if (dp >= zbuf[ci]) continue;
+      var set = a.zombie ? zombiePoses : enemyPoses;
+      var fset = a.zombie ? zombieFall : soldierFall;
+      var fallT = !a.alive ? Math.min(1, a.deadT / 0.72) : 0;
+      var hScale = a.stance === 'dead' ? (fallT < 0.2 ? 0.94 : fallT < 0.42 ? 0.72 : fallT < 0.65 ? 0.50 : 0.29) : a.stance === 'prone' ? 0.42 : a.stance === 'crouch' ? 0.72 : 1.0;
+      var sh = (1.9 * hScale * focal) / dp;
+      var bobOff = a.alive ? Math.abs(Math.sin(a.bob)) * sh * 0.05 : 0;
+      var gy = horiz + (1.45 * focal) / dp - bobOff;
+      var lean = a.alive ? (a.zombie ? Math.sin(a.bob) * 0.14 : Math.sin(a.bob) * 0.04) : 0;
+      var hitOff = a.hitT > 0 ? Math.sin(a.hitT * 45) * 4 : 0;
+
+      if (set) {
+        var rel = Math.atan2(px - a.x, pz - a.z) - a.yaw;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        var sp = null;
+        if (!a.alive && fset) {
+          if (a.deadT < 0.14) sp = fset.recoil;
+          else if (a.deadT < 0.28) sp = fset.unbal;
+          else if (a.deadT < 0.44) sp = fset.kneel;
+          else if (a.deadT < 0.60) sp = fset.mid;
+          else if (a.deadT < 0.76) sp = fset.imp;
+          else sp = Math.abs(rel) > 2.2 ? fset.prone : Math.abs(rel) < 0.9 ? fset.back : fset.side;
+        } else {
+          sp = (a.stance === 'dead' && fallT >= 0.7) ? set.dead : (a.hitT > 0 || (a.stance === 'dead' && fallT < 0.7)) ? set.hit : a.stance === 'prone' ? set.prone : a.stance === 'crouch' ? set.crouch :
+            Math.abs(rel) < 0.7 ? set.front : Math.abs(rel) > 2.4 ? set.back : rel > 0 ? set.diagR : set.diagL;
+        }
+        var sw = sh * (sp.width / Math.max(1, sp.height));
+        octx.save();
+        octx.translate(scx + hitOff, gy);
+        if (Math.abs(lean) > 0.02) octx.rotate(lean);
+        octx.drawImage(sp, -sw * 0.5, -sh, sw, sh);
+        octx.restore();
+      } else {
+        octx.fillStyle = a.zombie ? '#4a553d' : '#2a2d28';
+        octx.fillRect(scx - sh * 0.2, gy - sh, sh * 0.4, sh);
+      }
+      if (a.alive && a.muzT > 0) {
+        var fr = Math.max(8, sh * 0.36);
+        octx.save();
+        octx.translate(scx, gy - sh * 0.62);
+        if (fxImgs.muzzle) {
+          octx.drawImage(fxImgs.muzzle, -fr * 0.5, -fr * 0.5, fr, fr);
+        } else {
+          octx.fillStyle = '#fef08a';
+          octx.beginPath();
+          octx.arc(0, 0, fr * 0.25, 0, Math.PI * 2);
+          octx.fill();
+        }
+        octx.restore();
+      }
+    }
+
+    if (Math.abs(tiltRoll) > 0.004) {
+      ctx.save();
+      ctx.translate(vw * 0.5, vh * 0.5);
+      ctx.rotate(tiltRoll);
+      ctx.drawImage(off, -vw * 0.54, -vh * 0.54, vw * 1.08, vh * 1.08);
+      ctx.restore();
+    } else {
+      ctx.drawImage(off, 0, 0, vw, vh);
+    }
+
+    /* Real Photographed Spinning Shell Casings */
+    var sci, shc;
+    for (sci = 0; sci < shells.length; sci++) {
+      shc = shells[sci];
+      ctx.save();
+      ctx.translate(shc.x * vw, shc.y * vh);
+      ctx.rotate(shc.rot);
+      if (fxImgs.casing) {
+        ctx.drawImage(fxImgs.casing, -6, -11, 12, 22);
+      } else {
+        ctx.fillStyle = shc.color;
+        ctx.fillRect(-4, -2, 8, 4);
+      }
+      ctx.restore();
+    }
+
+    /* Full Image-Based Multi-Angle First-Person Weapon + Real Photo ADS Sights */
+    if (!dead) {
+      var k = wepList[wepIdx];
+      var cx = vw * 0.5, cy = vh * 0.5;
+      var pset = wepPoses[k];
+      var poseKey = 'hip';
+      var relFrac = reloading ? (1 - relTimer / w.rel) : 0;
+      if (reloading) {
+        poseKey = relFrac < 0.44 ? 'magOut' : relFrac < 0.78 ? 'magIn' : 'bolt';
+      } else if (adsBlend > 0.35) {
+        poseKey = 'ads';
+      }
+      var vm = pset ? pset[poseKey] : vmCanvas[k];
+      var isAds = (poseKey === 'ads');
+      var isSniperScoped = (k === 'sniper' && adsBlend > 0.55);
+
+      if (vm) {
+        var an = wepAnchors[k];
+        var ease = 1 - Math.pow(1 - adsBlend, 3);
+        var ratio = vm.width / Math.max(1, vm.height);
+        var isFwd = (poseKey === 'hip' || (isAds && !isSniperScoped));
+        var vmh = 0, vmw = 0, bx = 0, by = 0;
+        var eqDip = (1 - equipT) * vh * 0.36;
+        var relDip = reloading ? Math.sin(relFrac * Math.PI) * 18 : 0;
+
+        if (isSniperScoped) {
+          vmh = vh * an.as;
+          vmw = vmh * ratio;
+          bx = cx - vmw * an.ax;
+          by = cy - vmh * an.ay - recoil * 6;
+        } else if (isFwd) {
+          var hh = vh * an.hs, hw = hh * ratio;
+          var hx = cx - hw * an.hx, hy = vh - hh * an.hb;
+          var ah = vh * (k === 'sniper' ? 1.24 : an.as), aw = ah * ratio;
+          var ax = cx - aw * an.ax, ay = cy - ah * an.ay;
+          vmw = hw + (aw - hw) * ease;
+          vmh = hh + (ah - hh) * ease;
+          bx = hx + (ax - hx) * ease + (Math.cos(bob) * 6 + swayX) * (1 - ease * 0.72);
+          by = hy + (ay - hy) * ease + Math.abs(Math.sin(bob)) * 6 * (1 - ease * 0.72) + recoil * 10 + eqDip;
+        } else {
+          vmh = vh * 0.78;
+          vmw = vmh * ratio;
+          bx = cx - vmw * 0.5;
+          by = vh - vmh * 0.90 + relDip + eqDip;
+        }
+
+        if (muzzleT > 0 && !isSniperScoped && fxImgs.muzzle) {
+          var mfSz = vmh * (k === 'shotgun' ? 0.34 : 0.24);
+          var mx0 = isFwd ? (bx + vmw * an.mx) : cx;
+          var my0 = isFwd ? (by + vmh * an.my) : (by + vmh * 0.24);
+          ctx.save();
+          ctx.translate(mx0, my0);
+          ctx.rotate(muzSeed);
+          ctx.drawImage(fxImgs.muzzle, -mfSz * 0.5, -mfSz * 0.5, mfSz, mfSz);
+          ctx.restore();
+        }
+
+        var pivX = (isFwd || isSniperScoped) ? (bx + vmw * an.ax) : (bx + vmw * 0.5);
+        var pivY = (isFwd || isSniperScoped) ? (by + vmh * an.ay) : (by + vmh * 0.5);
+        if (isSniperScoped) {
+          var sr = vmh * 0.121;
+          ctx.fillStyle = 'rgba(0,0,0,0.96)';
+          ctx.beginPath();
+          ctx.rect(0, 0, vw, vh);
+          ctx.arc(pivX, pivY, sr, 0, Math.PI * 2, true);
+          ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(pivX, pivY);
+        ctx.rotate((1 - equipT) * 0.16 - recoil * (isSniperScoped ? 0.01 : 0.022));
+        ctx.drawImage(vm, -(pivX - bx), -(pivY - by), vmw, vmh);
+        if (isAds && !reloading && (k === 'ak' || k === 'sniper')) {
+          if (k === 'ak') {
+            ctx.fillStyle = 'rgba(255,40,40,0.34)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#ff2a2a';
+          ctx.beginPath();
+          ctx.arc(0, 0, k === 'ak' ? 2.6 : 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        if (reloading && poseKey === 'magOut' && fxImgs.mag) {
+          var mf = Math.min(1, relFrac / 0.44);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - mf * 1.15);
+          ctx.translate(cx - vw * 0.06, vh * 0.64 + mf * vh * 0.3);
+          ctx.rotate(-0.4 + mf);
+          ctx.drawImage(fxImgs.mag, -18, -32, 36, 64);
+          ctx.restore();
+        }
+      }
+
+      /* Dynamic Hipfire Crosshair / Reticle */
+      if (adsBlend < 0.7 && !reloading) {
+        var gap = Math.round(((k === 'shotgun') ? 15 : 6) + crossSpread * 12);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - adsBlend * 1.4);
+        ctx.strokeStyle = aimingEnemy ? '#f87171' : '#ffffff';
+        ctx.lineWidth = 1.6;
+        if (k === 'shotgun') {
+          ctx.beginPath(); ctx.arc(cx, cy, gap, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(cx - gap - 8, cy); ctx.lineTo(cx - gap, cy);
+          ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + 8, cy);
+          ctx.moveTo(cx, cy - gap - 8); ctx.lineTo(cx, cy - gap);
+          ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + gap + 8);
+          ctx.stroke();
+        }
+        ctx.fillStyle = aimingEnemy ? '#ef4444' : '#ffffff';
+        ctx.fillRect(cx - 1, cy - 1, 2, 2);
+        ctx.restore();
+      }
+    }
+
+    if (hitMk > 0) {
+      ctx.strokeStyle = killT > 0 ? '#ef4444' : '#fff';
+      ctx.lineWidth = killT > 0 ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(vw * 0.5 - 9, vh * 0.5 - 9); ctx.lineTo(vw * 0.5 - 3, vh * 0.5 - 3);
+      ctx.moveTo(vw * 0.5 + 9, vh * 0.5 - 9); ctx.lineTo(vw * 0.5 + 3, vh * 0.5 - 3);
+      ctx.moveTo(vw * 0.5 - 9, vh * 0.5 + 9); ctx.lineTo(vw * 0.5 - 3, vh * 0.5 + 3);
+      ctx.moveTo(vw * 0.5 + 9, vh * 0.5 + 9); ctx.lineTo(vw * 0.5 + 3, vh * 0.5 + 3);
+      ctx.stroke();
+    }
+    if (muzzleT > 0.02) {
+      ctx.fillStyle = 'rgba(255,200,90,0.09)';
+      ctx.fillRect(0, 0, vw, vh);
+    }
+    if (dmgFlash > 0.05) {
+      ctx.fillStyle = 'rgba(180,20,20,' + (dmgFlash * 0.35).toFixed(2) + ')';
+      ctx.fillRect(0, 0, vw, vh);
+    }
+
+    document.getElementById('hud').innerHTML =
+      'HP ' + hp + ' | ' + w.name + ' ' + (reloading ? 'REC...' : (ammo[k] + '/' + w.max)) +
+      (modeList[modeIdx] === 'zombies' ? (' | ONDA ' + wave) : (' | K ' + kills)) +
+      ' | ' + fpsVal + ' FPS';
+  }
+
+  function requestFrame() {
+    if (!running) return;
+    var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame || function(cb) { return setTimeout(cb, 33); };
+    raf(function() {
+      var now = new Date().getTime();
+      var dt = Math.min(0.06, Math.max(0.005, (now - lastTime) / 1000));
+      lastTime = now;
+      fpsAcc += dt; fpsCnt++;
+      if (fpsAcc >= 0.5) { fpsVal = Math.round(fpsCnt / fpsAcc); fpsAcc = 0; fpsCnt = 0; }
+      update(dt);
+      render();
+      requestFrame();
+    });
+  }
+
+  initAssets();
+})();
+</script>
+</body>
+</html>
